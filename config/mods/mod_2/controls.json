@@ -1,0 +1,114 @@
+{
+  "bindings": [
+    {
+      "device": "Keyboard",
+      "button": "A",
+      "action": "Left"
+    },
+    {
+      "device": "Keyboard",
+      "button": "S",
+      "action": "Down"
+    },
+    {
+      "device": "Keyboard",
+      "button": "W",
+      "action": "Up"
+    },
+    {
+      "device": "Keyboard",
+      "button": "D",
+      "action": "Right"
+    },
+    {
+      "device": "Keyboard",
+      "button": "Enter",
+      "action": "Accept"
+    },
+    {
+      "device": "Keyboard",
+      "button": "Escape",
+      "action": "Back"
+    },
+    {
+      "device": "Keyboard",
+      "button": "Space",
+      "action": "Pause"
+    },
+    {
+      "device": "Touch",
+      "button": "TouchLeft",
+      "action": "Left"
+    },
+    {
+      "device": "Touch",
+      "button": "TouchDown",
+      "action": "Down"
+    },
+    {
+      "device": "Touch",
+      "button": "TouchUp",
+      "action": "Up"
+    },
+    {
+      "device": "Touch",
+      "button": "TouchRight",
+      "action": "Right"
+    },
+    {
+      "device": "Touch",
+      "button": "TouchAccept",
+      "action": "Accept"
+    },
+    {
+      "device": "Touch",
+      "button": "TouchBack",
+      "action": "Back"
+    },
+    {
+      "device": "Touch",
+      "button": "TouchPause",
+      "action": "Pause"
+    },
+    {
+      "device": "Gamepad",
+      "button": "GamepadLeft",
+      "action": "Left"
+    },
+    {
+      "device": "Gamepad",
+      "button": "GamepadDown",
+      "action": "Down"
+    },
+    {
+      "device": "Gamepad",
+      "button": "GamepadUp",
+      "action": "Up"
+    },
+    {
+      "device": "Gamepad",
+      "button": "GamepadRight",
+      "action": "Right"
+    },
+    {
+      "device": "Gamepad",
+      "button": "GamepadA",
+      "action": "Accept"
+    },
+    {
+      "device": "Gamepad",
+      "button": "GamepadB",
+      "action": "Back"
+    },
+    {
+      "device": "Gamepad",
+      "button": "GamepadStart",
+      "action": "Pause"
+    },
+    {
+      "device": "Keyboard",
+      "button": "J",
+      "action": "Right"
+    }
+  ]
+}

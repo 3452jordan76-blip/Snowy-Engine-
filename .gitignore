@@ -1,0 +1,6 @@
+/target/
+/temp_mod_extract/
+/zip_test/
+/test-mod.zip
+.DS_Store
+*.log

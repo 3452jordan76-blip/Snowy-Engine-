@@ -1,0 +1,27 @@
+{
+  "image": "characters/hero",
+  "scale": 1,
+  "sing_duration": 4,
+  "healthicon": "face",
+  "position": [0, 0],
+  "camera_position": [0, 0],
+  "flip_x": false,
+  "no_antialiasing": false,
+  "healthbar_colors": [49, 176, 209],
+  "animations": [
+    {
+      "anim": "idle",
+      "name": "Hero Idle",
+      "fps": 24,
+      "loop": false,
+      "offsets": [0, 0]
+    },
+    {
+      "anim": "singLEFT",
+      "name": "Hero Left",
+      "fps": 24,
+      "loop": false,
+      "offsets": [-10, 5]
+    }
+  ]
+}

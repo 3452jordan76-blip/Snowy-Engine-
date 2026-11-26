@@ -57,3 +57,4 @@ jobs:
           name: Snowy-Engine-APK
           path: target/android-artifacts/**/*.apk
           if-no-files-found: error
+cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk cargo-quad-apk

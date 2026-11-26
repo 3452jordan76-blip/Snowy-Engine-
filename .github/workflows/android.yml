@@ -1,0 +1,53 @@
+name: Snowy Engine Android APK
+
+on: [push, workflow_dispatch]
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar proyecto
+        uses: actions/checkout@v4
+
+      - name: Instalar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Instalar Rust 1.95
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          rustup target add --toolchain 1.95.0 aarch64-linux-android
+
+      - name: Instalar Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Instalar paquetes Android
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
+
+      - name: Configurar NDK
+        run: |
+          echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
+
+      - name: Instalar empaquetador Miniquad
+        run: |
+          cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk
+
+      - name: Compilar Snowy Engine
+        run: |
+          cargo +1.95.0 quad-apk build --release --bin snowy_engine
+
+      - name: Comprobar APK
+        run: |
+          find target/android-artifacts -name "*.apk" -type f
+          test -n "$(find target/android-artifacts -name '*.apk' -type f -print -quit)"
+
+      - name: Guardar APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Snowy-Engine-APK
+          path: target/android-artifacts/**/*.apk
+          if-no-files-found: error

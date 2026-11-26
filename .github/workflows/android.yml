@@ -17,7 +17,17 @@ jobs:
           java-version: 17
 
       - name: Instalar Rust 1.95
+      - name: Instalar Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: ''
+
+      - name: Aceptar licencias Android
+        run: yes | sdkmanager --licenses
+
+      - name: Instalar paquetes Android
         run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"        run: |
           rustup toolchain install 1.95.0 --profile minimal
           rustup target add --toolchain 1.95.0 aarch64-linux-android
 

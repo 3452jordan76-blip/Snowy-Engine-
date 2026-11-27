@@ -28,14 +28,15 @@ pub fn prepare_active_mods(
     for loaded_mod in &loaded_mods {
         let resources = match loaded_mod {
             LoadedMod::Psych(mod_info) => {
-                let characters = mod_info.discover_characters()?;
+                let assets = mod_info.discover_character_assets()?;
 
                 println!(
                     "Personajes Psych encontrados: {}",
-                    characters.len()
+                    assets.len()
                 );
 
-                for character in characters {
+                for asset in assets {
+                    let character = asset.character;
                     let character_id = character.id.clone();
 
                     println!("  Personaje: {}", character.id);
@@ -48,11 +49,12 @@ pub fn prepare_active_mods(
 
                     for animation in &character.animations {
                         println!(
-                            "      {} | {} | {} FPS | offsets: {:?}",
+                            "      {} | {} | {} FPS | offsets: {:?} | frames: {}",
                             animation.anim,
                             animation.name,
                             animation.fps,
-                            animation.offsets
+                            animation.offsets,
+                            animation.indices.len()
                         );
                     }
 
@@ -68,7 +70,18 @@ pub fn prepare_active_mods(
                         }
                     }
 
-                    println!("    Personaje agregado al motor");
+                    engine.character_assets.push(
+                        crate::mods::adapters::psych::PsychCharacterAsset {
+                            character: engine.characters
+                                .get_mut(&character_id)
+                                .map(|instance| instance.character.clone())
+                                .ok_or("No se pudo recuperar el personaje")?,
+                            image_path: asset.image_path,
+                            atlas: asset.atlas,
+                        }
+                    );
+
+                    println!("    Recursos graficos conservados");
                 }
 
                 mod_info.discover_resources()?
@@ -97,6 +110,10 @@ pub fn prepare_active_mods(
     println!(
         "Personajes dentro del motor: {}",
         engine.characters.count()
+    );
+    println!(
+        "Recursos graficos de personajes: {}",
+        engine.character_assets.len()
     );
 
     Ok(loaded_mods)

@@ -28,7 +28,7 @@ impl ModCatalog {
 
         let sources = [
             ("Mods-PE", ArchiveModFormat::PsychEngine),
-            ("Mods-Slice", ArchiveModFormat::VSlice),
+            ("Mods-VSlice", ArchiveModFormat::VSlice),
         ];
 
         for (folder, format) in sources {
@@ -160,5 +160,83 @@ impl ModCatalog {
         }
 
         None
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn test_root(name: &str) -> PathBuf {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("test_packages")
+            .join(format!("catalog_{}_{}", name, std::process::id()));
+
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        root
+    }
+
+    #[test]
+    fn detecta_mods_psych_y_vslice() {
+        let root = test_root("validos");
+
+        let psych = root.join("Mods-PE/PsychTest");
+        let vslice = root.join("Mods-VSlice/VSliceTest");
+
+        fs::create_dir_all(&psych).unwrap();
+        fs::create_dir_all(&vslice).unwrap();
+
+        fs::write(
+            psych.join("pack.json"),
+            r#"{"name":"Psych Test","version":"1.0.0","description":"Prueba"}"#,
+        ).unwrap();
+
+        fs::write(
+            vslice.join("_polymod_meta.json"),
+            r#"{"title":"VSlice Test","mod_version":"1.0.0","description":"Prueba"}"#,
+        ).unwrap();
+
+        let mods = ModCatalog::scan(&root);
+
+        assert_eq!(mods.len(), 2);
+        assert!(mods.iter().any(|m|
+            m.name == "Psych Test"
+                && matches!(m.format, ArchiveModFormat::PsychEngine)
+                && matches!(m.status, ModStatus::Valid)
+        ));
+        assert!(mods.iter().any(|m|
+            m.name == "VSlice Test"
+                && matches!(m.format, ArchiveModFormat::VSlice)
+                && matches!(m.status, ModStatus::Valid)
+        ));
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn identifica_mods_incompletos() {
+        let root = test_root("incompletos");
+        let base = root.join("Mods-PE");
+
+        let missing = base.join("Missing");
+        let invalid = base.join("Invalid");
+        let no_name = base.join("NoName");
+
+        fs::create_dir_all(&missing).unwrap();
+        fs::create_dir_all(&invalid).unwrap();
+        fs::create_dir_all(&no_name).unwrap();
+
+        fs::write(invalid.join("pack.json"), "{json incorrecto").unwrap();
+        fs::write(no_name.join("pack.json"), r#"{"version":"1.0.0"}"#).unwrap();
+
+        let mods = ModCatalog::scan(&root);
+
+        assert_eq!(mods.len(), 3);
+        assert!(mods.iter().all(|m|
+            matches!(m.status, ModStatus::Incomplete(_))
+        ));
+
+        fs::remove_dir_all(root).unwrap();
     }
 }

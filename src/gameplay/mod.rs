@@ -177,19 +177,27 @@ impl Default for AnimationPlayer {
 }
 
 impl AnimationPlayer {
-    pub fn play(&mut self, animation: &CharacterAnimation, frame_count: usize) {
+    pub fn play(&mut self, animation: &CharacterAnimation) -> bool {
+        let sequence = animation.indices.clone();
+
+        if sequence.is_empty() {
+            self.current_animation = None;
+            self.current_frame = 0;
+            self.elapsed = 0.0;
+            self.finished = true;
+            self.frame_sequence.clear();
+            return false;
+        }
+
         self.current_animation = Some(animation.anim.clone());
         self.current_frame = 0;
         self.elapsed = 0.0;
         self.finished = false;
         self.fps = animation.fps.max(1);
         self.looped = animation.looped;
+        self.frame_sequence = sequence;
 
-        self.frame_sequence = if animation.indices.is_empty() {
-            (0..frame_count as i32).collect()
-        } else {
-            animation.indices.clone()
-        };
+        true
     }
 
     pub fn update(&mut self, delta_seconds: f32) -> Option<i32> {
@@ -210,14 +218,14 @@ impl AnimationPlayer {
                     self.current_frame =
                         (self.current_frame + steps) % self.frame_sequence.len();
                 } else {
-                    let remaining =
-                        self.frame_sequence.len() - 1 - self.current_frame;
+                    let last = self.frame_sequence.len() - 1;
+                    let next = self.current_frame.saturating_add(steps);
 
-                    if steps > remaining {
-                        self.current_frame = self.frame_sequence.len() - 1;
+                    if next >= last {
+                        self.current_frame = last;
                         self.finished = true;
                     } else {
-                        self.current_frame += steps;
+                        self.current_frame = next;
                     }
                 }
             }
@@ -262,8 +270,7 @@ impl CharacterInstance {
             .iter()
             .find(|animation| animation.anim == name)
         {
-            self.animation.play(animation, animation.indices.len().max(4));
-            true
+            self.animation.play(animation)
         } else {
             false
         }
@@ -320,5 +327,65 @@ impl CharacterManager {
 
     pub fn count(&self) -> usize {
         self.characters.len()
+    }
+}
+
+#[cfg(test)]
+mod animation_tests {
+    use super::*;
+
+    fn test_animation(indices: Vec<i32>, looped: bool) -> CharacterAnimation {
+        CharacterAnimation {
+            anim: "idle".to_string(),
+            name: "Hero idle".to_string(),
+            fps: 10,
+            looped,
+            indices,
+            offsets: [0, 0],
+        }
+    }
+
+    #[test]
+    fn reproduce_indices_reales() {
+        let animation = test_animation(vec![4, 7, 9], false);
+        let mut player = AnimationPlayer::default();
+
+        assert!(player.play(&animation));
+        assert_eq!(player.current_frame(), Some(4));
+
+        assert_eq!(player.update(0.11), Some(7));
+        assert_eq!(player.update(0.11), Some(9));
+        assert!(player.is_finished());
+    }
+
+    #[test]
+    fn rechaza_animaciones_sin_frames() {
+        let animation = test_animation(Vec::new(), false);
+        let mut player = AnimationPlayer::default();
+
+        assert!(!player.play(&animation));
+        assert_eq!(player.current_frame(), None);
+    }
+
+    #[test]
+    fn repite_animaciones_con_bucle() {
+        let animation = test_animation(vec![2, 5], true);
+        let mut player = AnimationPlayer::default();
+
+        assert!(player.play(&animation));
+        assert_eq!(player.update(0.11), Some(5));
+        assert_eq!(player.update(0.11), Some(2));
+        assert!(!player.is_finished());
+    }
+
+    #[test]
+    fn termina_animaciones_sin_bucle() {
+        let animation = test_animation(vec![3, 8], false);
+        let mut player = AnimationPlayer::default();
+
+        assert!(player.play(&animation));
+        assert_eq!(player.update(0.11), Some(8));
+        assert!(player.is_finished());
+        assert_eq!(player.current_frame(), Some(8));
     }
 }

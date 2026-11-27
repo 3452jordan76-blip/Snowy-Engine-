@@ -1,4 +1,7 @@
+pub mod atlas;
 pub mod image;
+pub mod renderer;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphicsState {
     Ready,

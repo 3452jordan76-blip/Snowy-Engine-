@@ -71,7 +71,7 @@ impl ModFormatDetector {
         )?;
 
         Self::scan_format(
-            &root.join("Mods-Slice"),
+            &root.join("Mods-VSlice"),
             ModFormat::VSlice,
             &mut found,
         )?;
@@ -122,5 +122,39 @@ impl ModFormatDetector {
         }
 
         Ok(())
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn crea_adaptador_psych_sin_mezclar_formatos() {
+        let location = ModLocation {
+            id: "PsychTest".into(),
+            format: ModFormat::PsychEngine,
+            path: PathBuf::from("Mods-PE/PsychTest"),
+        };
+
+        let loaded = LoadedMod::from_location(location);
+
+        assert_eq!(loaded.id(), "PsychTest");
+        assert_eq!(loaded.format_name(), "Psych Engine");
+        assert!(matches!(loaded, LoadedMod::Psych(_)));
+    }
+
+    #[test]
+    fn crea_adaptador_vslice_sin_mezclar_formatos() {
+        let location = ModLocation {
+            id: "VSliceTest".into(),
+            format: ModFormat::VSlice,
+            path: PathBuf::from("Mods-VSlice/VSliceTest"),
+        };
+
+        let loaded = LoadedMod::from_location(location);
+
+        assert_eq!(loaded.id(), "VSliceTest");
+        assert_eq!(loaded.format_name(), "V-Slice");
+        assert!(matches!(loaded, LoadedMod::VSlice(_)));
     }
 }

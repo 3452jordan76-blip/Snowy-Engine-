@@ -21,15 +21,12 @@ impl ModInstaller {
         zip_path: &Path,
         engine_root: &Path,
     ) -> Result<InstallResult, String> {
-        // Revisar el ZIP
         let info = ArchiveReader::inspect(zip_path)?;
-
-        // Detectar formato
         let format = super::detect::ArchiveFormatDetector::detect(&info);
 
         let folder = match format {
             ArchiveModFormat::PsychEngine => "Mods-PE",
-            ArchiveModFormat::VSlice => "Mods-Slice",
+            ArchiveModFormat::VSlice => "Mods-VSlice",
             ArchiveModFormat::Unknown => {
                 return Err("Formato de mod desconocido".into());
             }
@@ -38,9 +35,7 @@ impl ModInstaller {
             }
         };
 
-        // Nombre temporal para instalar
         let folder_name = Self::safe_name(zip_path)?;
-
         let mods_folder = engine_root.join(folder);
 
         fs::create_dir_all(&mods_folder)
@@ -52,47 +47,27 @@ impl ModInstaller {
             return Err("Este mod ya esta instalado".into());
         }
 
-        // Extraer archivos
         let files_extracted =
             ArchiveReader::extract_to(zip_path, &destination)?;
 
-        // Leer metadatos
-        let metadata_path = destination.join("pack.json");
-
-        let metadata_content = match fs::read_to_string(&metadata_path) {
-            Ok(content) => content,
-            Err(_) => {
-                let _ = fs::remove_dir_all(&destination);
-                return Err("El mod no contiene pack.json".into());
-            }
+        let metadata_file = match format {
+            ArchiveModFormat::PsychEngine => "pack.json",
+            ArchiveModFormat::VSlice => "_polymod_meta.json",
+            _ => unreachable!(),
         };
 
-        let metadata: serde_json::Value =
-            match serde_json::from_str(&metadata_content) {
-                Ok(data) => data,
-                Err(_) => {
-                    let _ = fs::remove_dir_all(&destination);
-                    return Err("pack.json contiene JSON invalido".into());
-                }
-            };
+        let metadata_result = Self::read_metadata(
+            &destination.join(metadata_file),
+            &format,
+        );
 
-        let name = match metadata["name"].as_str() {
-            Some(name) if !name.trim().is_empty() => name.to_string(),
-            _ => {
+        let (name, version, description) = match metadata_result {
+            Ok(data) => data,
+            Err(error) => {
                 let _ = fs::remove_dir_all(&destination);
-                return Err("El mod no tiene un nombre valido".into());
+                return Err(error);
             }
         };
-
-        let version = metadata["version"]
-            .as_str()
-            .unwrap_or("Sin version")
-            .to_string();
-
-        let description = metadata["description"]
-            .as_str()
-            .unwrap_or("Sin descripcion")
-            .to_string();
 
         Ok(InstallResult {
             name,
@@ -102,6 +77,69 @@ impl ModInstaller {
             path: destination,
             files_extracted,
         })
+    }
+
+    fn read_metadata(
+        path: &Path,
+        format: &ArchiveModFormat,
+    ) -> Result<(String, String, String), String> {
+        let content = fs::read_to_string(path)
+            .map_err(|_| {
+                format!(
+                    "No se encontro el archivo de metadatos: {}",
+                    path.file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or("desconocido")
+                )
+            })?;
+
+        let metadata: serde_json::Value =
+            serde_json::from_str(&content)
+                .map_err(|_| "Los metadatos contienen JSON invalido".to_string())?;
+
+        if !metadata.is_object() {
+            return Err("Los metadatos deben ser un objeto JSON".into());
+        }
+
+        let name = Self::read_text(
+            &metadata,
+            &["name", "title"],
+        ).ok_or_else(|| {
+            match format {
+                ArchiveModFormat::PsychEngine =>
+                    "Falta el campo name o title en pack.json".to_string(),
+                ArchiveModFormat::VSlice =>
+                    "Falta el campo title o name en _polymod_meta.json".to_string(),
+                _ => "Falta el nombre del mod".to_string(),
+            }
+        })?;
+
+        let version = Self::read_text(
+            &metadata,
+            &["version", "mod_version"],
+        ).unwrap_or_else(|| "Sin version".into());
+
+        let description = Self::read_text(
+            &metadata,
+            &["description"],
+        ).unwrap_or_else(|| "Sin descripcion".into());
+
+        Ok((name, version, description))
+    }
+
+    fn read_text(
+        metadata: &serde_json::Value,
+        keys: &[&str],
+    ) -> Option<String> {
+        for key in keys {
+            if let Some(value) = metadata.get(*key).and_then(|v| v.as_str()) {
+                if !value.trim().is_empty() {
+                    return Some(value.to_string());
+                }
+            }
+        }
+
+        None
     }
 
     fn safe_name(zip_path: &Path) -> Result<String, String> {
@@ -127,5 +165,59 @@ impl ModInstaller {
         }
 
         Ok(cleaned)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn instala_mod_psych_correctamente() {
+        let project = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let root = project
+            .join("test_packages")
+            .join("installer_validation")
+            .join("psych");
+
+        let _ = fs::remove_dir_all(&root);
+
+        let zip = project.join("test_packages/psych-test.zip");
+        let result = ModInstaller::install(&zip, &root)
+            .expect("El mod Psych debería instalarse");
+
+        assert_eq!(result.name, "Psych Test");
+        assert_eq!(result.version, "1.0.0");
+        assert_eq!(result.format, ArchiveModFormat::PsychEngine);
+        assert_eq!(result.files_extracted, 2);
+        assert!(result.path.join("pack.json").exists());
+        assert!(result.path.join("characters/test.json").exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn instala_mod_vslice_correctamente() {
+        let project = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let root = project
+            .join("test_packages")
+            .join("installer_validation")
+            .join("vslice");
+
+        let _ = fs::remove_dir_all(&root);
+
+        let zip = project.join("test_packages/vslice-test.zip");
+        let result = ModInstaller::install(&zip, &root)
+            .expect("El mod V-Slice debería instalarse");
+
+        assert_eq!(result.name, "VSlice Test");
+        assert_eq!(result.version, "1.0.0");
+        assert_eq!(result.format, ArchiveModFormat::VSlice);
+        assert_eq!(result.files_extracted, 2);
+        assert!(result.path.join("_polymod_meta.json").exists());
+        assert!(result.path.join("data/test.json").exists());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

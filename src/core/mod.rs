@@ -3,6 +3,7 @@ use crate::gameplay::CharacterManager;
 use crate::graphics::GraphicsManager;
 use crate::input::InputManager;
 use crate::resources::manager::ResourceManager;
+use crate::mods::adapters::psych::PsychCharacterAsset;
 
 pub mod boot;
 pub mod r#loop;
@@ -23,6 +24,7 @@ pub struct Engine {
     pub graphics: GraphicsManager,
     pub audio: AudioManager,
     pub characters: CharacterManager,
+    pub character_assets: Vec<PsychCharacterAsset>,
 }
 
 impl Engine {
@@ -36,6 +38,7 @@ impl Engine {
             graphics: GraphicsManager::new(),
             audio: AudioManager::new(),
             characters: CharacterManager::new(),
+            character_assets: Vec::new(),
         }
     }
 

@@ -411,3 +411,194 @@ impl ModManager {
             })
     }
 }
+
+#[cfg(test)]
+mod activation_tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    fn prepare_root(test_name: &str) -> PathBuf {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("test_packages")
+            .join(format!("activation_{}_{}", test_name, std::process::id()));
+
+        let _ = fs::remove_dir_all(&root);
+
+        let psych = root.join("Mods-PE/PsychTest");
+        let vslice = root.join("Mods-VSlice/VSliceTest");
+        let incomplete = root.join("Mods-PE/Incomplete");
+
+        fs::create_dir_all(&psych).unwrap();
+        fs::create_dir_all(&vslice).unwrap();
+        fs::create_dir_all(&incomplete).unwrap();
+
+        fs::write(
+            psych.join("pack.json"),
+            r#"{"name":"Psych Test","version":"1.0.0"}"#,
+        ).unwrap();
+
+        fs::write(
+            vslice.join("_polymod_meta.json"),
+            r#"{"title":"VSlice Test","mod_version":"1.0.0"}"#,
+        ).unwrap();
+
+        fs::write(
+            incomplete.join("pack.json"),
+            r#"{"version":"1.0.0"}"#,
+        ).unwrap();
+
+        root
+    }
+
+    #[test]
+    fn activa_guarda_recupera_y_desactiva_mods() {
+        let root = prepare_root("ciclo");
+        let engine_root = root.to_str().unwrap();
+
+        let mut manager = ModManager::new();
+
+        manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::PsychEngine,
+            "PsychTest",
+        ).unwrap();
+
+        manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::VSlice,
+            "VSliceTest",
+        ).unwrap();
+
+        assert_eq!(manager.active_mods.len(), 2);
+
+        manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::PsychEngine,
+            "PsychTest",
+        ).unwrap();
+
+        assert_eq!(manager.active_mods.len(), 2);
+
+        let mut restored = ModManager::new();
+
+        let count = restored.load_active_mods(engine_root).unwrap();
+
+        assert_eq!(count, 2);
+
+        restored.deactivate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::PsychEngine,
+            "PsychTest",
+        ).unwrap();
+
+        assert_eq!(restored.active_mods.len(), 1);
+        assert_eq!(restored.active_mods[0].id, "VSliceTest");
+
+        let mut reloaded = ModManager::new();
+
+        assert_eq!(reloaded.load_active_mods(engine_root).unwrap(), 1);
+        assert_eq!(reloaded.active_mods[0].id, "VSliceTest");
+
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn rechaza_mods_invalidos_o_incompletos() {
+        let root = prepare_root("rechazos");
+        let engine_root = root.to_str().unwrap();
+
+        let mut manager = ModManager::new();
+
+        assert!(manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::PsychEngine,
+            "../PsychTest",
+        ).is_err());
+
+        assert!(manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::PsychEngine,
+            "NoExiste",
+        ).is_err());
+
+        assert!(manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::PsychEngine,
+            "Incomplete",
+        ).is_err());
+
+        assert!(manager.active_mods.is_empty());
+
+        fs::remove_dir_all(root).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod loaded_mods_tests {
+    use super::*;
+    use std::fs;
+    use std::path::PathBuf;
+
+    #[test]
+    fn construye_adaptadores_de_mods_activos() {
+        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("test_packages")
+            .join(format!("loaded_mods_{}", std::process::id()));
+
+        let _ = fs::remove_dir_all(&root);
+
+        let psych = root.join("Mods-PE/PsychTest");
+        let vslice = root.join("Mods-VSlice/VSliceTest");
+        let inactive = root.join("Mods-PE/Inactive");
+
+        fs::create_dir_all(&psych).unwrap();
+        fs::create_dir_all(&vslice).unwrap();
+        fs::create_dir_all(&inactive).unwrap();
+
+        fs::write(
+            psych.join("pack.json"),
+            r#"{"name":"Psych Test","version":"1.0.0"}"#,
+        ).unwrap();
+
+        fs::write(
+            vslice.join("_polymod_meta.json"),
+            r#"{"title":"VSlice Test","mod_version":"1.0.0"}"#,
+        ).unwrap();
+
+        fs::write(
+            inactive.join("pack.json"),
+            r#"{"name":"Inactive","version":"1.0.0"}"#,
+        ).unwrap();
+
+        let engine_root = root.to_str().unwrap();
+        let mut manager = ModManager::new();
+
+        manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::PsychEngine,
+            "PsychTest",
+        ).unwrap();
+
+        manager.activate_installed_mod(
+            engine_root,
+            &ArchiveModFormat::VSlice,
+            "VSliceTest",
+        ).unwrap();
+
+        let loaded = manager.build_loaded_mods(engine_root);
+
+        assert_eq!(loaded.len(), 2);
+        assert!(loaded.iter().any(|m|
+            m.id() == "PsychTest"
+                && m.format_name() == "Psych Engine"
+        ));
+        assert!(loaded.iter().any(|m|
+            m.id() == "VSliceTest"
+                && m.format_name() == "V-Slice"
+        ));
+        assert!(!loaded.iter().any(|m| m.id() == "Inactive"));
+
+        fs::remove_dir_all(root).unwrap();
+    }
+}

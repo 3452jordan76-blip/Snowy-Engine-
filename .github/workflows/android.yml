@@ -40,7 +40,7 @@ jobs:
 
       - name: Instalar empaquetador Miniquad
         run: |
-          cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk
+          cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk cargo-quad-apk
 
       - name: Compilar Snowy Engine
         run: |

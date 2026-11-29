@@ -1,9 +1,9 @@
-name: Snowy Engine Android APK
+name: Snowy Engine Android
 
 on: [push, workflow_dispatch]
 
 jobs:
-  build-apk:
+  build:
     runs-on: ubuntu-latest
 
     steps:
@@ -33,25 +33,34 @@ jobs:
         run: |
           echo "NDK_HOME=$ANDROID_HOME/ndk/28.2.13676358" >> "$GITHUB_ENV"
 
-      - name: Instalar Rust 1.95
+      - name: Instalar Rust
         run: |
           rustup toolchain install 1.95.0 --profile minimal
           rustup target add --toolchain 1.95.0 aarch64-linux-android
 
+      - name: Comprobar compilación Android
+        if: github.event_name == 'push'
+        run: |
+          cargo +1.95.0 check --target aarch64-linux-android --bin snowy_engine
+
       - name: Instalar empaquetador Miniquad
+        if: github.event_name == 'workflow_dispatch'
         run: |
           cargo +1.95.0 install --git https://github.com/hoklims/cargo-quad-apk cargo-quad-apk
 
-      - name: Compilar Snowy Engine
+      - name: Generar APK
+        if: github.event_name == 'workflow_dispatch'
         run: |
           cargo +1.95.0 quad-apk build --release --bin snowy_engine
 
       - name: Comprobar APK
+        if: github.event_name == 'workflow_dispatch'
         run: |
           find target/android-artifacts -name "*.apk" -type f
           test -n "$(find target/android-artifacts -name '*.apk' -type f -print -quit)"
 
       - name: Guardar APK
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: Snowy-Engine-APK

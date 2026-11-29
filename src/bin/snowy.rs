@@ -45,6 +45,20 @@ impl SnowyApp {
             }
         };
 
+        let music_path = engine_root.as_ref().map(|root| {
+            root.join("Assets/FNF/preload/music/freakyMenu/freakyMenu.ogg")
+        });
+
+        if let Some(path) = music_path {
+            if path.is_file() {
+                if let Err(error) = engine.audio.play_music_file(&path, true) {
+                    eprintln!("Error reproduciendo música del menú: {error}");
+                }
+            } else {
+                eprintln!("No se encontró la música: {}", path.display());
+            }
+        }
+
         let mut graphics = window::new_rendering_backend();
 
         let (width, height) = window::screen_size();

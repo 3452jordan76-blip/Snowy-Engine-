@@ -79,13 +79,9 @@ impl AudioManager {
         }
     }
 
-    pub fn play_music_file(
-        &mut self,
-        path: &std::path::Path,
-        looping: bool,
-    ) -> Result<(), String> {
-        let bytes = std::fs::read(path)
-            .map_err(|error| format!("No se pudo leer la música: {error}"))?;
+    pub fn play_music_file(&mut self, path: &std::path::Path, looping: bool) -> Result<(), String> {
+        let bytes =
+            std::fs::read(path).map_err(|error| format!("No se pudo leer la música: {error}"))?;
 
         let context = self.context.get_or_insert_with(AudioContext::new);
 
@@ -130,9 +126,7 @@ impl AudioManager {
     }
 
     pub fn stop_music(&mut self) {
-        if let (Some(context), Some(sound)) =
-            (self.context.as_ref(), self.music_sound.as_ref())
-        {
+        if let (Some(context), Some(sound)) = (self.context.as_ref(), self.music_sound.as_ref()) {
             sound.stop(context);
         }
 
@@ -153,9 +147,7 @@ impl AudioManager {
     }
 
     fn update_music_volume(&self) {
-        if let (Some(context), Some(sound)) =
-            (self.context.as_ref(), self.music_sound.as_ref())
-        {
+        if let (Some(context), Some(sound)) = (self.context.as_ref(), self.music_sound.as_ref()) {
             let volume = if self.muted {
                 0.0
             } else {

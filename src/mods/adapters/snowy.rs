@@ -18,9 +18,7 @@ impl SnowyMod {
         "Snowy Engine"
     }
 
-    pub fn discover_resources(
-        &self,
-    ) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
+    pub fn discover_resources(&self) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
         ResourceCatalog::scan_path(&self.path)
     }
 }

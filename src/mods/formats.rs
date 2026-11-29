@@ -1,6 +1,6 @@
 use super::adapters::psych::PsychMod;
-use super::adapters::vslice::VSliceMod;
 use super::adapters::snowy::SnowyMod;
+use super::adapters::vslice::VSliceMod;
 use std::fs;
 use std::path::PathBuf;
 
@@ -14,15 +14,9 @@ pub enum LoadedMod {
 impl LoadedMod {
     pub fn from_location(location: ModLocation) -> Self {
         match location.format {
-            ModFormat::PsychEngine => {
-                Self::Psych(PsychMod::new(location.id, location.path))
-            }
-            ModFormat::VSlice => {
-                Self::VSlice(VSliceMod::new(location.id, location.path))
-            }
-            ModFormat::Snowy => {
-                Self::Snowy(SnowyMod::new(location.id, location.path))
-            }
+            ModFormat::PsychEngine => Self::Psych(PsychMod::new(location.id, location.path)),
+            ModFormat::VSlice => Self::VSlice(VSliceMod::new(location.id, location.path)),
+            ModFormat::Snowy => Self::Snowy(SnowyMod::new(location.id, location.path)),
         }
     }
 
@@ -64,23 +58,11 @@ impl ModFormatDetector {
         let root = PathBuf::from(root);
         let mut found = Vec::new();
 
-        Self::scan_format(
-            &root.join("Mods-PE"),
-            ModFormat::PsychEngine,
-            &mut found,
-        )?;
+        Self::scan_format(&root.join("Mods-PE"), ModFormat::PsychEngine, &mut found)?;
 
-        Self::scan_format(
-            &root.join("Mods-VSlice"),
-            ModFormat::VSlice,
-            &mut found,
-        )?;
+        Self::scan_format(&root.join("Mods-VSlice"), ModFormat::VSlice, &mut found)?;
 
-        Self::scan_format(
-            &root.join("Mods-Snowy"),
-            ModFormat::Snowy,
-            &mut found,
-        )?;
+        Self::scan_format(&root.join("Mods-Snowy"), ModFormat::Snowy, &mut found)?;
 
         Ok(found)
     }

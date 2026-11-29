@@ -158,8 +158,7 @@ impl SpriteRenderer {
     }
 
     pub fn load_png(&mut self, ctx: &mut dyn RenderingBackend, path: &Path) -> Result<(), String> {
-        let bytes = std::fs::read(path)
-            .map_err(|e| format!("No se pudo leer la imagen: {}", e))?;
+        let bytes = std::fs::read(path).map_err(|e| format!("No se pudo leer la imagen: {}", e))?;
 
         self.load_png_bytes(ctx, &bytes)
     }
@@ -292,6 +291,66 @@ impl SpriteRenderer {
 
         ctx.buffer_update(self.vertex_buffer, BufferSource::slice(&vertices));
 
+        Ok(())
+    }
+
+    pub fn set_texture_region(
+        &mut self,
+        ctx: &mut dyn RenderingBackend,
+        center_x: f32,
+        center_y: f32,
+        width: f32,
+        height: f32,
+        source_x: u32,
+        source_y: u32,
+        source_width: u32,
+        source_height: u32,
+    ) -> Result<(), String> {
+        if !center_x.is_finite()
+            || !center_y.is_finite()
+            || !width.is_finite()
+            || !height.is_finite()
+            || width <= 0.0
+            || height <= 0.0
+        {
+            return Err("La posición o el tamaño de la región no son válidos".into());
+        }
+
+        if self.texture.is_none() {
+            return Err("Primero debes cargar una imagen".into());
+        }
+
+        let right = source_x
+            .checked_add(source_width)
+            .ok_or("Coordenada horizontal inválida")?;
+        let bottom = source_y
+            .checked_add(source_height)
+            .ok_or("Coordenada vertical inválida")?;
+
+        let [texture_width, texture_height] = self.texture_size;
+
+        if source_width == 0
+            || source_height == 0
+            || right > texture_width
+            || bottom > texture_height
+        {
+            return Err("La región supera los límites de la textura".into());
+        }
+
+        self.rect = [center_x, center_y, width, height];
+
+        let u0 = source_x as f32 / texture_width as f32;
+        let v0 = source_y as f32 / texture_height as f32;
+        let u1 = right as f32 / texture_width as f32;
+        let v1 = bottom as f32 / texture_height as f32;
+
+        let mut vertices = Self::vertices(self.rect);
+        vertices[0].uv = [u0, v1];
+        vertices[1].uv = [u1, v1];
+        vertices[2].uv = [u1, v0];
+        vertices[3].uv = [u0, v0];
+
+        ctx.buffer_update(self.vertex_buffer, BufferSource::slice(&vertices));
         Ok(())
     }
 

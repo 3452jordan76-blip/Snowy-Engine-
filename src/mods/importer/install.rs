@@ -94,10 +94,13 @@ impl ModInstaller {
         }
 
         if *format == ArchiveModFormat::Snowy {
-            let id = Self::read_text(&metadata, &["id"])
-                .ok_or("Falta el campo id en snowy.json")?;
+            let id =
+                Self::read_text(&metadata, &["id"]).ok_or("Falta el campo id en snowy.json")?;
 
-            if !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            if !id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
                 return Err("El id de snowy.json no es valido".into());
             }
 
@@ -198,8 +201,8 @@ mod tests {
     #[test]
     fn instala_mod_snowy_correctamente() {
         use std::io::Write;
-        use zip::write::SimpleFileOptions;
         use zip::ZipWriter;
+        use zip::write::SimpleFileOptions;
 
         let project = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
         let root = project
@@ -216,22 +219,24 @@ mod tests {
         let options = SimpleFileOptions::default();
 
         writer.start_file("snowy.json", options).unwrap();
-        writer.write_all(
-            br#"{
+        writer
+            .write_all(
+                br#"{
                 "id": "snowy-test",
                 "name": "Snowy Test",
                 "version": "1.0.0",
                 "engine": "Snowy",
                 "description": "Mod de prueba"
-            }"#
-        ).unwrap();
+            }"#,
+            )
+            .unwrap();
 
         writer.start_file("characters/test.json", options).unwrap();
         writer.write_all(br#"{"character":"test"}"#).unwrap();
         writer.finish().unwrap();
 
-        let result = ModInstaller::install(&zip_path, &root)
-            .expect("El mod Snowy debería instalarse");
+        let result =
+            ModInstaller::install(&zip_path, &root).expect("El mod Snowy debería instalarse");
 
         assert_eq!(result.name, "Snowy Test");
         assert_eq!(result.version, "1.0.0");

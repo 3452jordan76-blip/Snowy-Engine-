@@ -416,7 +416,8 @@ mod activation_tests {
         fs::write(
             snowy.join("snowy.json"),
             r#"{"id":"snowy-test","name":"Snowy Test","version":"1.0.0","engine":"Snowy"}"#,
-        ).unwrap();
+        )
+        .unwrap();
 
         fs::write(incomplete.join("pack.json"), r#"{"version":"1.0.0"}"#).unwrap();
 
@@ -543,7 +544,8 @@ mod loaded_mods_tests {
         fs::write(
             snowy.join("snowy.json"),
             r#"{"id":"snowy-test","name":"Snowy Test","version":"1.0.0","engine":"Snowy"}"#,
-        ).unwrap();
+        )
+        .unwrap();
 
         fs::write(
             inactive.join("pack.json"),

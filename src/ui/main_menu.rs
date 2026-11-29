@@ -28,8 +28,7 @@ pub struct MainMenu {
 impl MainMenu {
     pub fn from_json(json: &str) -> Result<Self, String> {
         let config: MainMenuConfig =
-            serde_json::from_str(json)
-                .map_err(|error| format!("Error en menú JSON: {error}"))?;
+            serde_json::from_str(json).map_err(|error| format!("Error en menú JSON: {error}"))?;
 
         if config.id.trim().is_empty() {
             return Err("El menú necesita un ID".to_string());
@@ -44,9 +43,7 @@ impl MainMenu {
                 || button.text.trim().is_empty()
                 || button.action.trim().is_empty()
             {
-                return Err(
-                    "Todos los botones necesitan ID, texto y acción".to_string()
-                );
+                return Err("Todos los botones necesitan ID, texto y acción".to_string());
             }
         }
 

@@ -141,9 +141,9 @@ impl ModCatalog {
 
             if id.as_ref().is_none_or(|value| {
                 value.is_empty()
-                    || !value.chars().all(|c| {
-                        c.is_ascii_alphanumeric() || c == '_' || c == '-'
-                    })
+                    || !value
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
             }) {
                 return (
                     metadata,

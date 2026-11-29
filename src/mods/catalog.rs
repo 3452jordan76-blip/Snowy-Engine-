@@ -29,6 +29,7 @@ impl ModCatalog {
         let sources = [
             ("Mods-PE", ArchiveModFormat::PsychEngine),
             ("Mods-VSlice", ArchiveModFormat::VSlice),
+            ("Mods-Snowy", ArchiveModFormat::Snowy),
         ];
 
         for (folder, format) in sources {
@@ -54,28 +55,22 @@ impl ModCatalog {
                 let metadata_file = match format {
                     ArchiveModFormat::PsychEngine => "pack.json",
                     ArchiveModFormat::VSlice => "_polymod_meta.json",
+                    ArchiveModFormat::Snowy => "snowy.json",
                     _ => continue,
                 };
 
                 let metadata_path = path.join(metadata_file);
 
-                let (metadata, status) =
-                    Self::read_metadata(&metadata_path, &format);
+                let (metadata, status) = Self::read_metadata(&metadata_path, &format);
 
-                let name = Self::read_text(
-                    &metadata,
-                    &["name", "title"],
-                ).unwrap_or_else(|| id.clone());
+                let name =
+                    Self::read_text(&metadata, &["name", "title"]).unwrap_or_else(|| id.clone());
 
-                let version = Self::read_text(
-                    &metadata,
-                    &["version", "mod_version"],
-                ).unwrap_or_else(|| "Desconocida".into());
+                let version = Self::read_text(&metadata, &["version", "mod_version"])
+                    .unwrap_or_else(|| "Desconocida".into());
 
-                let description = Self::read_text(
-                    &metadata,
-                    &["description"],
-                ).unwrap_or_else(|| "Sin descripcion".into());
+                let description = Self::read_text(&metadata, &["description"])
+                    .unwrap_or_else(|| "Sin descripcion".into());
 
                 mods.push(InstalledMod {
                     id,
@@ -94,10 +89,7 @@ impl ModCatalog {
         mods
     }
 
-    fn read_metadata(
-        path: &Path,
-        format: &ArchiveModFormat,
-    ) -> (serde_json::Value, ModStatus) {
+    fn read_metadata(path: &Path, format: &ArchiveModFormat) -> (serde_json::Value, ModStatus) {
         let content = match fs::read_to_string(path) {
             Ok(content) => content,
             Err(_) => {
@@ -108,16 +100,15 @@ impl ModCatalog {
             }
         };
 
-        let metadata: serde_json::Value =
-            match serde_json::from_str(&content) {
-                Ok(data) => data,
-                Err(_) => {
-                    return (
-                        serde_json::Value::Null,
-                        ModStatus::Incomplete("Los metadatos tienen JSON invalido".into()),
-                    );
-                }
-            };
+        let metadata: serde_json::Value = match serde_json::from_str(&content) {
+            Ok(data) => data,
+            Err(_) => {
+                return (
+                    serde_json::Value::Null,
+                    ModStatus::Incomplete("Los metadatos tienen JSON invalido".into()),
+                );
+            }
+        };
 
         if !metadata.is_object() {
             return (
@@ -126,31 +117,59 @@ impl ModCatalog {
             );
         }
 
-        let has_name = Self::read_text(
-            &metadata,
-            &["name", "title"],
-        ).is_some();
+        let has_name = Self::read_text(&metadata, &["name", "title"]).is_some();
 
         if !has_name {
             return (
                 metadata,
                 ModStatus::Incomplete(match format {
-                    ArchiveModFormat::PsychEngine =>
-                        "Falta el campo name o title en pack.json".into(),
-                    ArchiveModFormat::VSlice =>
-                        "Falta el campo title o name en _polymod_meta.json".into(),
+                    ArchiveModFormat::PsychEngine => {
+                        "Falta el campo name o title en pack.json".into()
+                    }
+                    ArchiveModFormat::VSlice => {
+                        "Falta el campo title o name en _polymod_meta.json".into()
+                    }
                     _ => "Falta el nombre del mod".into(),
                 }),
             );
         }
 
+        if *format == ArchiveModFormat::Snowy {
+            let id = Self::read_text(&metadata, &["id"]);
+            let version = Self::read_text(&metadata, &["version"]);
+            let engine = Self::read_text(&metadata, &["engine"]);
+
+            if id.as_ref().is_none_or(|value| {
+                value.is_empty()
+                    || !value.chars().all(|c| {
+                        c.is_ascii_alphanumeric() || c == '_' || c == '-'
+                    })
+            }) {
+                return (
+                    metadata,
+                    ModStatus::Incomplete("Falta un id valido en snowy.json".into()),
+                );
+            }
+
+            if version.is_none() {
+                return (
+                    metadata,
+                    ModStatus::Incomplete("Falta version en snowy.json".into()),
+                );
+            }
+
+            if engine.as_deref() != Some("Snowy") {
+                return (
+                    metadata,
+                    ModStatus::Incomplete("El campo engine debe ser Snowy".into()),
+                );
+            }
+        }
+
         (metadata, ModStatus::Valid)
     }
 
-    fn read_text(
-        metadata: &serde_json::Value,
-        keys: &[&str],
-    ) -> Option<String> {
+    fn read_text(metadata: &serde_json::Value, keys: &[&str]) -> Option<String> {
         for key in keys {
             if let Some(value) = metadata.get(*key).and_then(|v| v.as_str()) {
                 if !value.trim().is_empty() {
@@ -183,33 +202,43 @@ mod tests {
 
         let psych = root.join("Mods-PE/PsychTest");
         let vslice = root.join("Mods-VSlice/VSliceTest");
+        let snowy = root.join("Mods-Snowy/SnowyTest");
 
         fs::create_dir_all(&psych).unwrap();
         fs::create_dir_all(&vslice).unwrap();
+        fs::create_dir_all(&snowy).unwrap();
 
         fs::write(
             psych.join("pack.json"),
             r#"{"name":"Psych Test","version":"1.0.0","description":"Prueba"}"#,
-        ).unwrap();
+        )
+        .unwrap();
 
         fs::write(
             vslice.join("_polymod_meta.json"),
             r#"{"title":"VSlice Test","mod_version":"1.0.0","description":"Prueba"}"#,
-        ).unwrap();
+        )
+        .unwrap();
+
+        fs::write(
+            snowy.join("snowy.json"),
+            r#"{"id":"snowy-test","name":"Snowy Test","version":"1.0.0","engine":"Snowy","description":"Prueba"}"#,
+        )
+        .unwrap();
 
         let mods = ModCatalog::scan(&root);
 
-        assert_eq!(mods.len(), 2);
-        assert!(mods.iter().any(|m|
-            m.name == "Psych Test"
-                && matches!(m.format, ArchiveModFormat::PsychEngine)
-                && matches!(m.status, ModStatus::Valid)
-        ));
-        assert!(mods.iter().any(|m|
-            m.name == "VSlice Test"
-                && matches!(m.format, ArchiveModFormat::VSlice)
-                && matches!(m.status, ModStatus::Valid)
-        ));
+        assert_eq!(mods.len(), 3);
+        assert!(mods.iter().any(|m| m.name == "Psych Test"
+            && matches!(m.format, ArchiveModFormat::PsychEngine)
+            && matches!(m.status, ModStatus::Valid)));
+        assert!(mods.iter().any(|m| m.name == "VSlice Test"
+            && matches!(m.format, ArchiveModFormat::VSlice)
+            && matches!(m.status, ModStatus::Valid)));
+
+        assert!(mods.iter().any(|m| m.name == "Snowy Test"
+            && matches!(m.format, ArchiveModFormat::Snowy)
+            && matches!(m.status, ModStatus::Valid)));
 
         fs::remove_dir_all(root).unwrap();
     }
@@ -233,9 +262,10 @@ mod tests {
         let mods = ModCatalog::scan(&root);
 
         assert_eq!(mods.len(), 3);
-        assert!(mods.iter().all(|m|
-            matches!(m.status, ModStatus::Incomplete(_))
-        ));
+        assert!(
+            mods.iter()
+                .all(|m| matches!(m.status, ModStatus::Incomplete(_)))
+        );
 
         fs::remove_dir_all(root).unwrap();
     }

@@ -1,8 +1,8 @@
 use std::error::Error;
 
 use crate::core::Engine;
-use crate::mods::formats::LoadedMod;
 use crate::mods::ModManager;
+use crate::mods::formats::LoadedMod;
 
 pub fn prepare_active_mods(
     engine_root: &str,
@@ -13,12 +13,7 @@ pub fn prepare_active_mods(
 
     let restored = mod_manager
         .load_active_mods(engine_root)
-        .map_err(|error| {
-            std::io::Error::new(
-                std::io::ErrorKind::Other,
-                error.to_string(),
-            )
-        })?;
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::Other, error.to_string()))?;
 
     println!("Mods activos recuperados: {}", restored);
 
@@ -30,10 +25,7 @@ pub fn prepare_active_mods(
             LoadedMod::Psych(mod_info) => {
                 let assets = mod_info.discover_character_assets()?;
 
-                println!(
-                    "Personajes Psych encontrados: {}",
-                    assets.len()
-                );
+                println!("Personajes Psych encontrados: {}", assets.len());
 
                 for asset in assets {
                     let character = asset.character;
@@ -42,10 +34,7 @@ pub fn prepare_active_mods(
                     println!("  Personaje: {}", character.id);
                     println!("    Imagen: {:?}", character.image);
                     println!("    Escala: {}", character.scale);
-                    println!(
-                        "    Animaciones: {}",
-                        character.animations.len()
-                    );
+                    println!("    Animaciones: {}", character.animations.len());
 
                     for animation in &character.animations {
                         println!(
@@ -60,9 +49,7 @@ pub fn prepare_active_mods(
 
                     engine.characters.add(character);
 
-                    if let Some(instance) =
-                        engine.characters.get_mut(&character_id)
-                    {
+                    if let Some(instance) = engine.characters.get_mut(&character_id) {
                         if instance.play_animation("idle") {
                             println!("    Animacion inicial: idle");
                         } else {
@@ -72,13 +59,14 @@ pub fn prepare_active_mods(
 
                     engine.character_assets.push(
                         crate::mods::adapters::psych::PsychCharacterAsset {
-                            character: engine.characters
+                            character: engine
+                                .characters
                                 .get_mut(&character_id)
                                 .map(|instance| instance.character.clone())
                                 .ok_or("No se pudo recuperar el personaje")?,
                             image_path: asset.image_path,
                             atlas: asset.atlas,
-                        }
+                        },
                     );
 
                     println!("    Recursos graficos conservados");
@@ -87,9 +75,8 @@ pub fn prepare_active_mods(
                 mod_info.discover_resources()?
             }
 
-            LoadedMod::VSlice(mod_info) => {
-                mod_info.discover_resources()?
-            }
+            LoadedMod::VSlice(mod_info) => mod_info.discover_resources()?,
+            LoadedMod::Snowy(mod_info) => mod_info.discover_resources()?,
         };
 
         println!(
@@ -107,10 +94,7 @@ pub fn prepare_active_mods(
 
     println!("Adaptadores preparados: {}", loaded_mods.len());
     println!("Recursos registrados: {}", registered);
-    println!(
-        "Personajes dentro del motor: {}",
-        engine.characters.count()
-    );
+    println!("Personajes dentro del motor: {}", engine.characters.count());
     println!(
         "Recursos graficos de personajes: {}",
         engine.character_assets.len()

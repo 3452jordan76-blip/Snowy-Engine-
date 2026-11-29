@@ -35,24 +35,23 @@ impl Character {
         let content = fs::read_to_string(path)?;
         let data: Value = serde_json::from_str(&content)?;
 
-        let id = path.file_stem()
+        let id = path
+            .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("unknown")
             .to_string();
 
-        let image = data.get("image")
-            .and_then(Value::as_str)
-            .map(String::from);
+        let image = data.get("image").and_then(Value::as_str).map(String::from);
 
-        let scale = data.get("scale")
-            .and_then(Value::as_f64)
-            .unwrap_or(1.0) as f32;
+        let scale = data.get("scale").and_then(Value::as_f64).unwrap_or(1.0) as f32;
 
-        let sing_duration = data.get("sing_duration")
+        let sing_duration = data
+            .get("sing_duration")
             .and_then(Value::as_f64)
             .unwrap_or(4.0) as f32;
 
-        let healthicon = data.get("healthicon")
+        let healthicon = data
+            .get("healthicon")
             .and_then(Value::as_str)
             .unwrap_or("face")
             .to_string();
@@ -60,25 +59,27 @@ impl Character {
         let position = Self::read_pair(&data, "position");
         let camera_position = Self::read_pair(&data, "camera_position");
 
-        let flip_x = data.get("flip_x")
+        let flip_x = data.get("flip_x").and_then(Value::as_bool).unwrap_or(false);
+
+        let no_antialiasing = data
+            .get("no_antialiasing")
             .and_then(Value::as_bool)
             .unwrap_or(false);
 
-        let no_antialiasing = data.get("no_antialiasing")
-            .and_then(Value::as_bool)
-            .unwrap_or(false);
-
-        let healthbar_colors = data.get("healthbar_colors")
+        let healthbar_colors = data
+            .get("healthbar_colors")
             .and_then(Value::as_array)
             .map(|values| {
-                values.iter()
+                values
+                    .iter()
                     .filter_map(Value::as_i64)
                     .map(|v| v as i32)
                     .collect()
             })
             .unwrap_or_default();
 
-        let vocals_file = data.get("vocals_file")
+        let vocals_file = data
+            .get("vocals_file")
             .and_then(Value::as_str)
             .unwrap_or("")
             .to_string();
@@ -90,16 +91,14 @@ impl Character {
                 animations.push(CharacterAnimation {
                     anim: Self::read_string(value, "anim"),
                     name: Self::read_string(value, "name"),
-                    fps: value.get("fps")
-                        .and_then(Value::as_i64)
-                        .unwrap_or(24) as i32,
-                    looped: value.get("loop")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
-                    indices: value.get("indices")
+                    fps: value.get("fps").and_then(Value::as_i64).unwrap_or(24) as i32,
+                    looped: value.get("loop").and_then(Value::as_bool).unwrap_or(false),
+                    indices: value
+                        .get("indices")
                         .and_then(Value::as_array)
                         .map(|items| {
-                            items.iter()
+                            items
+                                .iter()
                                 .filter_map(Value::as_i64)
                                 .map(|v| v as i32)
                                 .collect()
@@ -141,10 +140,12 @@ impl Character {
         let values = data.get(key).and_then(Value::as_array);
 
         [
-            values.and_then(|v| v.first())
+            values
+                .and_then(|v| v.first())
                 .and_then(Value::as_f64)
                 .unwrap_or(0.0) as f32,
-            values.and_then(|v| v.get(1))
+            values
+                .and_then(|v| v.get(1))
                 .and_then(Value::as_f64)
                 .unwrap_or(0.0) as f32,
         ]
@@ -215,8 +216,7 @@ impl AnimationPlayer {
                 self.elapsed -= steps as f32 * frame_duration;
 
                 if self.looped {
-                    self.current_frame =
-                        (self.current_frame + steps) % self.frame_sequence.len();
+                    self.current_frame = (self.current_frame + steps) % self.frame_sequence.len();
                 } else {
                     let last = self.frame_sequence.len() - 1;
                     let next = self.current_frame.saturating_add(steps);
@@ -266,7 +266,9 @@ impl CharacterInstance {
     }
 
     pub fn play_animation(&mut self, name: &str) -> bool {
-        if let Some(animation) = self.character.animations
+        if let Some(animation) = self
+            .character
+            .animations
             .iter()
             .find(|animation| animation.anim == name)
         {
@@ -285,11 +287,11 @@ impl CharacterInstance {
     }
 
     pub fn current_offsets(&self) -> [i32; 2] {
-        self.character.animations
+        self.character
+            .animations
             .iter()
             .find(|animation| {
-                Some(animation.anim.as_str())
-                    == self.animation.current_animation.as_deref()
+                Some(animation.anim.as_str()) == self.animation.current_animation.as_deref()
             })
             .map(|animation| animation.offsets)
             .unwrap_or([0, 0])
@@ -311,11 +313,13 @@ impl CharacterManager {
     }
 
     pub fn remove(&mut self, id: &str) {
-        self.characters.retain(|instance| instance.character.id != id);
+        self.characters
+            .retain(|instance| instance.character.id != id);
     }
 
     pub fn get_mut(&mut self, id: &str) -> Option<&mut CharacterInstance> {
-        self.characters.iter_mut()
+        self.characters
+            .iter_mut()
             .find(|instance| instance.character.id == id)
     }
 

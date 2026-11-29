@@ -1,4 +1,3 @@
-
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
@@ -91,38 +90,72 @@ impl InputManager {
         manager.bind(InputDevice::Keyboard, InputButton::S, GameAction::Down);
         manager.bind(InputDevice::Keyboard, InputButton::W, GameAction::Up);
         manager.bind(InputDevice::Keyboard, InputButton::D, GameAction::Right);
-        manager.bind(InputDevice::Keyboard, InputButton::Enter, GameAction::Accept);
+        manager.bind(
+            InputDevice::Keyboard,
+            InputButton::Enter,
+            GameAction::Accept,
+        );
         manager.bind(InputDevice::Keyboard, InputButton::Escape, GameAction::Back);
         manager.bind(InputDevice::Keyboard, InputButton::Space, GameAction::Pause);
 
         manager.bind(InputDevice::Touch, InputButton::TouchLeft, GameAction::Left);
         manager.bind(InputDevice::Touch, InputButton::TouchDown, GameAction::Down);
         manager.bind(InputDevice::Touch, InputButton::TouchUp, GameAction::Up);
-        manager.bind(InputDevice::Touch, InputButton::TouchRight, GameAction::Right);
-        manager.bind(InputDevice::Touch, InputButton::TouchAccept, GameAction::Accept);
+        manager.bind(
+            InputDevice::Touch,
+            InputButton::TouchRight,
+            GameAction::Right,
+        );
+        manager.bind(
+            InputDevice::Touch,
+            InputButton::TouchAccept,
+            GameAction::Accept,
+        );
         manager.bind(InputDevice::Touch, InputButton::TouchBack, GameAction::Back);
-        manager.bind(InputDevice::Touch, InputButton::TouchPause, GameAction::Pause);
+        manager.bind(
+            InputDevice::Touch,
+            InputButton::TouchPause,
+            GameAction::Pause,
+        );
 
-        manager.bind(InputDevice::Gamepad, InputButton::GamepadLeft, GameAction::Left);
-        manager.bind(InputDevice::Gamepad, InputButton::GamepadDown, GameAction::Down);
+        manager.bind(
+            InputDevice::Gamepad,
+            InputButton::GamepadLeft,
+            GameAction::Left,
+        );
+        manager.bind(
+            InputDevice::Gamepad,
+            InputButton::GamepadDown,
+            GameAction::Down,
+        );
         manager.bind(InputDevice::Gamepad, InputButton::GamepadUp, GameAction::Up);
-        manager.bind(InputDevice::Gamepad, InputButton::GamepadRight, GameAction::Right);
-        manager.bind(InputDevice::Gamepad, InputButton::GamepadA, GameAction::Accept);
-        manager.bind(InputDevice::Gamepad, InputButton::GamepadB, GameAction::Back);
-        manager.bind(InputDevice::Gamepad, InputButton::GamepadStart, GameAction::Pause);
+        manager.bind(
+            InputDevice::Gamepad,
+            InputButton::GamepadRight,
+            GameAction::Right,
+        );
+        manager.bind(
+            InputDevice::Gamepad,
+            InputButton::GamepadA,
+            GameAction::Accept,
+        );
+        manager.bind(
+            InputDevice::Gamepad,
+            InputButton::GamepadB,
+            GameAction::Back,
+        );
+        manager.bind(
+            InputDevice::Gamepad,
+            InputButton::GamepadStart,
+            GameAction::Pause,
+        );
 
         manager
     }
 
-    pub fn bind(
-        &mut self,
-        device: InputDevice,
-        button: InputButton,
-        action: GameAction,
-    ) {
-        self.bindings.retain(|binding| {
-            !(binding.device == device && binding.button == button)
-        });
+    pub fn bind(&mut self, device: InputDevice, button: InputButton, action: GameAction) {
+        self.bindings
+            .retain(|binding| !(binding.device == device && binding.button == button));
 
         self.bindings.push(InputBinding {
             device,
@@ -157,9 +190,7 @@ impl InputManager {
     fn is_action_pressed(&self, action: GameAction) -> bool {
         self.pressed.iter().any(|(device, button)| {
             self.bindings.iter().any(|binding| {
-                binding.device == *device
-                    && binding.button == *button
-                    && binding.action == action
+                binding.device == *device && binding.button == *button && binding.action == action
             })
         })
     }
@@ -196,33 +227,31 @@ impl InputManager {
         Ok(())
     }
 
-pub fn save_mod_config(
-    &self,
-    mod_id: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if mod_id.is_empty()
-        || !mod_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
-        return Err("Identificador de mod no valido".into());
+    pub fn save_mod_config(&self, mod_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        if mod_id.is_empty()
+            || !mod_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err("Identificador de mod no valido".into());
+        }
+
+        let path = format!("config/mods/{}/controls.json", mod_id);
+        self.save_config(&path)
     }
 
-    let path = format!("config/mods/{}/controls.json", mod_id);
-    self.save_config(&path)
-}
+    pub fn load_mod_config(&mut self, mod_id: &str) -> Result<(), Box<dyn std::error::Error>> {
+        if mod_id.is_empty()
+            || !mod_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+        {
+            return Err("Identificador de mod no valido".into());
+        }
 
-pub fn load_mod_config(
-    &mut self,
-    mod_id: &str,
-) -> Result<(), Box<dyn std::error::Error>> {
-    if mod_id.is_empty()
-        || !mod_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-    {
-        return Err("Identificador de mod no valido".into());
+        let path = format!("config/mods/{}/controls.json", mod_id);
+        self.load_config(&path)
     }
-
-    let path = format!("config/mods/{}/controls.json", mod_id);
-    self.load_config(&path)
-}
 
     pub fn update_frame(&mut self) {
         self.previous_pressed = self.pressed.clone();

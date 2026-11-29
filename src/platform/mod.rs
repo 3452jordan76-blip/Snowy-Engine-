@@ -31,11 +31,16 @@ pub fn engine_data_dir() -> Result<PathBuf, String> {
             .map_err(|error| format!("No se pudo crear {directory}: {error}"))?;
     }
 
+    #[cfg(target_os = "android")]
+    ensure_android_config(&root)?;
+
+    #[cfg(not(target_os = "android"))]
     seed_default_files(&root)?;
 
     Ok(root)
 }
 
+#[cfg(not(target_os = "android"))]
 fn seed_default_files(root: &PathBuf) -> Result<(), String> {
     let files: [(&str, &[u8]); 4] = [
         (
@@ -78,13 +83,23 @@ fn seed_default_files(root: &PathBuf) -> Result<(), String> {
 }
 
 #[cfg(target_os = "android")]
+fn ensure_android_config(root: &PathBuf) -> Result<(), String> {
+    let active_file = root.join("config/mods/active.json");
+
+    if !active_file.exists() {
+        std::fs::write(&active_file, "[]")
+            .map_err(|error| format!("No se pudo crear active.json: {error}"))?;
+    }
+
+    Ok(())
+}
+
+#[cfg(target_os = "android")]
 fn android_data_dir() -> Result<PathBuf, String> {
-    use std::ffi::{CStr, CString};
-    use std::ptr;
+    use miniquad::native::android;
+    use std::ffi::CString;
 
     unsafe {
-        use miniquad::native::android;
-
         let env = android::attach_jni_env();
 
         if env.is_null() {
@@ -94,89 +109,117 @@ fn android_data_dir() -> Result<PathBuf, String> {
         let activity = android::ACTIVITY;
 
         if activity.is_null() {
-            return Err("La actividad Android todavía no está disponible".into());
+            return Err("La actividad Android no está disponible".into());
         }
 
-        let activity_class =
-            (**env).GetObjectClass.ok_or("Falta JNI GetObjectClass")?(env, activity);
+        // Consultar la versión de Android.
+        let find_class = (**env).FindClass.ok_or("Falta JNI FindClass")?;
 
-        if activity_class.is_null() {
-            return Err("No se pudo consultar la actividad Android".into());
-        }
-
-        let get_files_dir_name = CString::new("getFilesDir").unwrap();
-        let file_signature = CString::new("()Ljava/io/File;").unwrap();
-
-        let get_files_dir = (**env).GetMethodID.ok_or("Falta JNI GetMethodID")?(
+        let version_class = find_class(
             env,
-            activity_class,
-            get_files_dir_name.as_ptr(),
-            file_signature.as_ptr(),
+            CString::new("android/os/Build$VERSION").unwrap().as_ptr(),
         );
 
-        if get_files_dir.is_null() {
-            return Err("No se encontró getFilesDir()".into());
+        if version_class.is_null() {
+            return Err("No se pudo consultar la versión de Android".into());
         }
 
-        let files_dir =
+        let get_static_field = (**env)
+            .GetStaticFieldID
+            .ok_or("Falta JNI GetStaticFieldID")?;
+
+        let sdk_field = get_static_field(
+            env,
+            version_class,
+            CString::new("SDK_INT").unwrap().as_ptr(),
+            CString::new("I").unwrap().as_ptr(),
+        );
+
+        if sdk_field.is_null() {
+            return Err("No se encontró la versión de Android".into());
+        }
+
+        let sdk_version =
             (**env)
-                .CallObjectMethod
-                .ok_or("Falta JNI CallObjectMethod")?(env, activity, get_files_dir);
+                .GetStaticIntField
+                .ok_or("Falta JNI GetStaticIntField")?(env, version_class, sdk_field);
 
-        if files_dir.is_null() {
-            return Err("Android no devolvió la carpeta privada".into());
+        if sdk_version < 30 {
+            return Err(
+                "El acceso automático al almacenamiento compartido requiere Android 11 o posterior."
+                    .into(),
+            );
         }
 
-        let file_class = (**env).GetObjectClass.ok_or("Falta JNI GetObjectClass")?(env, files_dir);
-
-        if file_class.is_null() {
-            return Err("No se pudo consultar el objeto File".into());
-        }
-
-        let get_absolute_path_name = CString::new("getAbsolutePath").unwrap();
-        let string_signature = CString::new("()Ljava/lang/String;").unwrap();
-
-        let get_absolute_path = (**env).GetMethodID.ok_or("Falta JNI GetMethodID")?(
+        // Comprobar MANAGE_EXTERNAL_STORAGE.
+        let environment_class = find_class(
             env,
-            file_class,
-            get_absolute_path_name.as_ptr(),
-            string_signature.as_ptr(),
+            CString::new("android/os/Environment").unwrap().as_ptr(),
         );
 
-        if get_absolute_path.is_null() {
-            return Err("No se encontró getAbsolutePath()".into());
+        if environment_class.is_null() {
+            return Err("No se encontró Android Environment".into());
         }
 
-        let path_string = (**env)
-            .CallObjectMethod
-            .ok_or("Falta JNI CallObjectMethod")?(
-            env, files_dir, get_absolute_path
-        ) as miniquad::native::android::ndk_sys::jstring;
-
-        if path_string.is_null() {
-            return Err("Android no devolvió la ruta privada".into());
-        }
-
-        let chars = (**env)
-            .GetStringUTFChars
-            .ok_or("Falta JNI GetStringUTFChars")?(
-            env, path_string, ptr::null_mut()
+        let get_permission = (**env)
+            .GetStaticMethodID
+            .ok_or("Falta JNI GetStaticMethodID")?(
+            env,
+            environment_class,
+            CString::new("isExternalStorageManager").unwrap().as_ptr(),
+            CString::new("()Z").unwrap().as_ptr(),
         );
 
-        if chars.is_null() {
-            return Err("No se pudo convertir la ruta Android".into());
+        if get_permission.is_null() {
+            return Err("No se encontró isExternalStorageManager()".into());
         }
 
-        let path = CStr::from_ptr(chars).to_string_lossy().into_owned();
+        let has_permission = (**env)
+            .CallStaticBooleanMethod
+            .ok_or("Falta JNI CallStaticBooleanMethod")?(
+            env, environment_class, get_permission
+        ) != 0;
 
-        (**env)
-            .ReleaseStringUTFChars
-            .ok_or("Falta JNI ReleaseStringUTFChars")?(env, path_string, chars);
+        if !has_permission {
+            // Abrir los ajustes de acceso a todos los archivos.
+            let action = (**env).NewStringUTF.ok_or("Falta JNI NewStringUTF")?(
+                env,
+                CString::new("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION")
+                    .unwrap()
+                    .as_ptr(),
+            );
 
-        if path.is_empty() {
-            return Err("La ruta privada de Android está vacía".into());
+            if action.is_null() {
+                return Err("No se pudo crear la acción de Android".into());
+            }
+
+            let intent = android::ndk_utils::new_object!(
+                env,
+                "android/content/Intent",
+                "(Ljava/lang/String;)V",
+                action
+            );
+
+            if intent.is_null() {
+                return Err("No se pudo crear el Intent de permisos".into());
+            }
+
+            android::ndk_utils::call_void_method!(
+                env,
+                activity,
+                "startActivity",
+                "(Landroid/content/Intent;)V",
+                intent
+            );
+
+            return Err(
+                "Concede a Snowy Engine el permiso «Permitir administrar todos los archivos» y vuelve a abrir la aplicación."
+                    .into(),
+            );
         }
 
-        Ok(PathBuf::from(path))
+        println!("Permiso de almacenamiento: concedido");
+
+        Ok(PathBuf::from("/storage/emulated/0/SnowyEngine"))
     }
 }

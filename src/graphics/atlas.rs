@@ -1,5 +1,5 @@
-use quick_xml::events::Event;
 use quick_xml::Reader;
+use quick_xml::events::Event;
 use std::io::{Error, ErrorKind};
 
 use crate::graphics::image::ImageData;
@@ -41,69 +41,66 @@ impl SparrowAtlas {
 
         loop {
             match reader.read_event()? {
-                Event::Start(event) | Event::Empty(event) => {
-                    match event.name().as_ref() {
-                        "TextureAtlas" => {
-                            for attribute in event.attributes() {
-                                let attribute = attribute?;
+                Event::Start(event) | Event::Empty(event) => match event.name().as_ref() {
+                    "TextureAtlas" => {
+                        for attribute in event.attributes() {
+                            let attribute = attribute?;
 
-                                if attribute.key.as_ref() == "imagePath" {
-                                    image_path =
-                                        Some(attribute.value.as_ref().to_owned());
-                                }
+                            if attribute.key.as_ref() == "imagePath" {
+                                image_path = Some(attribute.value.as_ref().to_owned());
                             }
                         }
-                        "SubTexture" => {
-                            let mut name = None;
-                            let mut x = None;
-                            let mut y = None;
-                            let mut width = None;
-                            let mut height = None;
-                            let mut frame_x = None;
-                            let mut frame_y = None;
-                            let mut frame_width = None;
-                            let mut frame_height = None;
-
-                            for attribute in event.attributes() {
-                                let attribute = attribute?;
-                                let value = attribute.value.as_ref();
-
-                                match attribute.key.as_ref() {
-                                    "name" => name = Some(value.to_owned()),
-                                    "x" => x = Some(value.parse::<u32>()?),
-                                    "y" => y = Some(value.parse::<u32>()?),
-                                    "width" => width = Some(value.parse::<u32>()?),
-                                    "height" => height = Some(value.parse::<u32>()?),
-                                    "frameX" => frame_x = Some(value.parse::<i32>()?),
-                                    "frameY" => frame_y = Some(value.parse::<i32>()?),
-                                    "frameWidth" => frame_width = Some(value.parse::<u32>()?),
-                                    "frameHeight" => frame_height = Some(value.parse::<u32>()?),
-                                    _ => {}
-                                }
-                            }
-
-                            let invalid = |field: &str| {
-                                Error::new(
-                                    ErrorKind::InvalidData,
-                                    format!("Falta el atributo '{}' en SubTexture", field),
-                                )
-                            };
-
-                            frames.push(SparrowFrame {
-                                name: name.ok_or_else(|| invalid("name"))?,
-                                x: x.ok_or_else(|| invalid("x"))?,
-                                y: y.ok_or_else(|| invalid("y"))?,
-                                width: width.ok_or_else(|| invalid("width"))?,
-                                height: height.ok_or_else(|| invalid("height"))?,
-                                frame_x,
-                                frame_y,
-                                frame_width,
-                                frame_height,
-                            });
-                        }
-                        _ => {}
                     }
-                }
+                    "SubTexture" => {
+                        let mut name = None;
+                        let mut x = None;
+                        let mut y = None;
+                        let mut width = None;
+                        let mut height = None;
+                        let mut frame_x = None;
+                        let mut frame_y = None;
+                        let mut frame_width = None;
+                        let mut frame_height = None;
+
+                        for attribute in event.attributes() {
+                            let attribute = attribute?;
+                            let value = attribute.value.as_ref();
+
+                            match attribute.key.as_ref() {
+                                "name" => name = Some(value.to_owned()),
+                                "x" => x = Some(value.parse::<u32>()?),
+                                "y" => y = Some(value.parse::<u32>()?),
+                                "width" => width = Some(value.parse::<u32>()?),
+                                "height" => height = Some(value.parse::<u32>()?),
+                                "frameX" => frame_x = Some(value.parse::<i32>()?),
+                                "frameY" => frame_y = Some(value.parse::<i32>()?),
+                                "frameWidth" => frame_width = Some(value.parse::<u32>()?),
+                                "frameHeight" => frame_height = Some(value.parse::<u32>()?),
+                                _ => {}
+                            }
+                        }
+
+                        let invalid = |field: &str| {
+                            Error::new(
+                                ErrorKind::InvalidData,
+                                format!("Falta el atributo '{}' en SubTexture", field),
+                            )
+                        };
+
+                        frames.push(SparrowFrame {
+                            name: name.ok_or_else(|| invalid("name"))?,
+                            x: x.ok_or_else(|| invalid("x"))?,
+                            y: y.ok_or_else(|| invalid("y"))?,
+                            width: width.ok_or_else(|| invalid("width"))?,
+                            height: height.ok_or_else(|| invalid("height"))?,
+                            frame_x,
+                            frame_y,
+                            frame_width,
+                            frame_height,
+                        });
+                    }
+                    _ => {}
+                },
                 Event::Eof => break,
                 _ => {}
             }
@@ -123,9 +120,7 @@ impl SparrowAtlas {
             .filter_map(|(index, frame)| {
                 let suffix = frame.name.strip_prefix(prefix)?;
 
-                if !suffix.is_empty()
-                    && suffix.chars().all(|c| c.is_ascii_digit())
-                {
+                if !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()) {
                     i32::try_from(index).ok()
                 } else {
                     None
@@ -138,20 +133,13 @@ impl SparrowAtlas {
         self.frames.get(index)
     }
 
-    pub fn extract_frame(
-        &self,
-        source: &ImageData,
-        index: usize,
-    ) -> Result<SparrowSprite, String> {
-        let frame = self.frames.get(index)
+    pub fn extract_frame(&self, source: &ImageData, index: usize) -> Result<SparrowSprite, String> {
+        let frame = self
+            .frames
+            .get(index)
             .ok_or_else(|| "Índice de frame inexistente en el atlas".to_string())?;
 
-        let image = source.crop(
-            frame.x,
-            frame.y,
-            frame.width,
-            frame.height,
-        )?;
+        let image = source.crop(frame.x, frame.y, frame.width, frame.height)?;
 
         Ok(SparrowSprite {
             image,
@@ -227,20 +215,14 @@ mod tests {
         let source = ImageData {
             width: 2,
             height: 2,
-            pixels: vec![
-                1, 1, 1, 255, 2, 2, 2, 255,
-                3, 3, 3, 255, 4, 4, 4, 255,
-            ],
+            pixels: vec![1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 4, 4, 4, 255],
         };
 
         let sprite = atlas.extract_frame(&source, 0).unwrap();
 
         assert_eq!(sprite.image.width, 1);
         assert_eq!(sprite.image.height, 2);
-        assert_eq!(
-            sprite.image.pixels,
-            vec![2, 2, 2, 255, 4, 4, 4, 255]
-        );
+        assert_eq!(sprite.image.pixels, vec![2, 2, 2, 255, 4, 4, 4, 255]);
         assert_eq!(sprite.frame_x, -3);
         assert_eq!(sprite.frame_y, -4);
         assert_eq!(sprite.frame_width, 5);

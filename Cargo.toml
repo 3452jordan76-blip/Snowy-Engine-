@@ -21,3 +21,6 @@ label = "Snowy Engine"
 android_version = 35
 min_sdk_version = 23
 build_targets = ["aarch64-linux-android"]
+
+[[package.metadata.android.permission]]
+name = "android.permission.MANAGE_EXTERNAL_STORAGE"

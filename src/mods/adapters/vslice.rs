@@ -1,8 +1,7 @@
-
 use std::path::PathBuf;
 
-use crate::resources::ResourceEntry;
 use crate::resources::ResourceCatalog;
+use crate::resources::ResourceEntry;
 
 #[derive(Debug, Clone)]
 pub struct VSliceMod {
@@ -19,9 +18,7 @@ impl VSliceMod {
         "V-Slice"
     }
 
-    pub fn discover_resources(
-        &self,
-    ) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
+    pub fn discover_resources(&self) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
         ResourceCatalog::scan_path(&self.path)
     }
 }

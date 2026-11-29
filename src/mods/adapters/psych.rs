@@ -27,16 +27,13 @@ impl PsychMod {
         "Psych Engine"
     }
 
-    pub fn discover_resources(
-        &self,
-    ) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
+    pub fn discover_resources(&self) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
         ResourceCatalog::scan_path(&self.path)
     }
 
-    pub fn discover_characters(
-        &self,
-    ) -> Result<Vec<Character>, Box<dyn std::error::Error>> {
-        Ok(self.discover_character_assets()?
+    pub fn discover_characters(&self) -> Result<Vec<Character>, Box<dyn std::error::Error>> {
+        Ok(self
+            .discover_character_assets()?
             .into_iter()
             .map(|asset| asset.character)
             .collect())
@@ -66,16 +63,12 @@ impl PsychMod {
             let atlas = if let Some(path) = atlas_path {
                 match fs::read_to_string(&path)
                     .map_err(|error| error.to_string())
-                    .and_then(|xml| {
-                        SparrowAtlas::from_xml(&xml)
-                            .map_err(|error| error.to_string())
-                    })
+                    .and_then(|xml| SparrowAtlas::from_xml(&xml).map_err(|error| error.to_string()))
                 {
                     Ok(atlas) => {
                         for animation in &mut character.animations {
                             if animation.indices.is_empty() {
-                                animation.indices =
-                                    atlas.frames_for_prefix(&animation.name);
+                                animation.indices = atlas.frames_for_prefix(&animation.name);
                             }
                         }
 
@@ -97,10 +90,7 @@ impl PsychMod {
                     }
                 }
             } else {
-                println!(
-                    "  Aviso: no se encontró atlas para {}",
-                    character.id
-                );
+                println!("  Aviso: no se encontró atlas para {}", character.id);
                 None
             };
 
@@ -130,8 +120,14 @@ impl PsychMod {
         let candidates = [
             self.path.join("images").join(&relative),
             self.path.join(&relative),
-            self.path.join("images/characters").join(file_name).with_extension("png"),
-            self.path.join("characters").join(file_name).with_extension("png"),
+            self.path
+                .join("images/characters")
+                .join(file_name)
+                .with_extension("png"),
+            self.path
+                .join("characters")
+                .join(file_name)
+                .with_extension("png"),
         ];
 
         candidates.into_iter().find(|path| path.is_file())
@@ -149,8 +145,14 @@ impl PsychMod {
         let candidates = [
             self.path.join("images").join(&relative),
             self.path.join(&relative),
-            self.path.join("images/characters").join(file_name).with_extension("xml"),
-            self.path.join("characters").join(file_name).with_extension("xml"),
+            self.path
+                .join("images/characters")
+                .join(file_name)
+                .with_extension("xml"),
+            self.path
+                .join("characters")
+                .join(file_name)
+                .with_extension("xml"),
         ];
 
         candidates.into_iter().find(|path| path.is_file())

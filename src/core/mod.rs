@@ -2,8 +2,8 @@ use crate::audio::AudioManager;
 use crate::gameplay::CharacterManager;
 use crate::graphics::GraphicsManager;
 use crate::input::InputManager;
-use crate::resources::manager::ResourceManager;
 use crate::mods::adapters::psych::PsychCharacterAsset;
+use crate::resources::manager::ResourceManager;
 
 pub mod boot;
 pub mod r#loop;

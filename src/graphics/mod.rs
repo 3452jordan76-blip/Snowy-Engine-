@@ -1,5 +1,7 @@
+pub mod animation;
 pub mod atlas;
 pub mod image;
+pub mod json_atlas;
 pub mod renderer;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

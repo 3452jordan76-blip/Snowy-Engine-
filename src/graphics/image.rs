@@ -8,15 +8,13 @@ pub struct ImageData {
 
 impl ImageData {
     pub fn load_png(path: &Path) -> Result<Self, String> {
-        let data = std::fs::read(path)
-            .map_err(|error| error.to_string())?;
+        let data = std::fs::read(path).map_err(|error| error.to_string())?;
 
         Self::from_bytes(&data)
     }
 
     pub fn from_bytes(data: &[u8]) -> Result<Self, String> {
-        let image = image::load_from_memory(data)
-            .map_err(|error| error.to_string())?;
+        let image = image::load_from_memory(data).map_err(|error| error.to_string())?;
 
         let rgba = image.to_rgba8();
 
@@ -27,21 +25,17 @@ impl ImageData {
         })
     }
 
-    pub fn crop(
-        &self,
-        x: u32,
-        y: u32,
-        width: u32,
-        height: u32,
-    ) -> Result<Self, String> {
+    pub fn crop(&self, x: u32, y: u32, width: u32, height: u32) -> Result<Self, String> {
         if width == 0 || height == 0 {
             return Err("El recorte no puede tener tamaño cero".to_string());
         }
 
-        let right = x.checked_add(width)
+        let right = x
+            .checked_add(width)
             .ok_or("Coordenada horizontal fuera de rango")?;
 
-        let bottom = y.checked_add(height)
+        let bottom = y
+            .checked_add(height)
             .ok_or("Coordenada vertical fuera de rango")?;
 
         if right > self.width || bottom > self.height {
@@ -79,8 +73,9 @@ impl ImageData {
             let end = start + row_bytes;
 
             pixels.extend_from_slice(
-                self.pixels.get(start..end)
-                    .ok_or("No se pudo leer la fila de píxeles")?
+                self.pixels
+                    .get(start..end)
+                    .ok_or("No se pudo leer la fila de píxeles")?,
             );
         }
 
@@ -105,20 +100,14 @@ mod tests {
         let image = ImageData {
             width: 2,
             height: 2,
-            pixels: vec![
-                1, 1, 1, 255, 2, 2, 2, 255,
-                3, 3, 3, 255, 4, 4, 4, 255,
-            ],
+            pixels: vec![1, 1, 1, 255, 2, 2, 2, 255, 3, 3, 3, 255, 4, 4, 4, 255],
         };
 
         let cropped = image.crop(1, 0, 1, 2).unwrap();
 
         assert_eq!(cropped.width, 1);
         assert_eq!(cropped.height, 2);
-        assert_eq!(
-            cropped.pixels,
-            vec![2, 2, 2, 255, 4, 4, 4, 255]
-        );
+        assert_eq!(cropped.pixels, vec![2, 2, 2, 255, 4, 4, 4, 255]);
     }
 
     #[test]

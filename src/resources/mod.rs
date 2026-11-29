@@ -1,4 +1,3 @@
-
 pub mod manager;
 
 use std::fs;
@@ -40,9 +39,9 @@ impl ResourceCatalog {
         mods_path: &str,
     ) -> Result<usize, Box<dyn std::error::Error>> {
         if mod_id.is_empty()
-            || !mod_id.chars().all(|c| {
-                c.is_ascii_alphanumeric() || c == '_' || c == '-'
-            })
+            || !mod_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
         {
             return Err("Identificador de mod no valido".into());
         }
@@ -53,9 +52,7 @@ impl ResourceCatalog {
         Ok(self.resources.len())
     }
 
-    pub fn scan_path(
-        root: &Path,
-    ) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
+    pub fn scan_path(root: &Path) -> Result<Vec<ResourceEntry>, Box<dyn std::error::Error>> {
         if !root.is_dir() {
             return Err("La carpeta del mod no existe".into());
         }
@@ -88,14 +85,11 @@ impl ResourceCatalog {
                 continue;
             }
 
-            let filename = path
-                .file_name()
-                .unwrap_or_default()
-                .to_string_lossy();
+            let filename = path.file_name().unwrap_or_default().to_string_lossy();
 
             if matches!(
                 filename.as_ref(),
-                "mod.json" | "pack.json" | "_polymod_meta.json"
+                "mod.json" | "pack.json" | "_polymod_meta.json" | "snowy.json"
             ) {
                 continue;
             }
@@ -105,9 +99,7 @@ impl ResourceCatalog {
             let category = relative
                 .components()
                 .next()
-                .map(|part| {
-                    part.as_os_str().to_string_lossy().into_owned()
-                })
+                .map(|part| part.as_os_str().to_string_lossy().into_owned())
                 .unwrap_or_else(|| "root".to_string());
 
             let extension = path
@@ -130,25 +122,18 @@ impl ResourceCatalog {
 
     fn detect_type(extension: &str) -> ResourceType {
         match extension {
-            "png" | "astc" | "jpg" | "jpeg" | "webp" => {
-                ResourceType::Image
-            }
-            "ogg" | "mp3" | "wav" | "flac" => {
-                ResourceType::Audio
-            }
-            "mp4" | "webm" | "mkv" => {
-                ResourceType::Video
-            }
-            "lua" | "hx" | "hscript" => {
-                ResourceType::Script
-            }
-            "wgsl" | "glsl" | "vert" | "frag" => {
-                ResourceType::Shader
-            }
-            "json" | "xml" | "toml" => {
-                ResourceType::Data
-            }
+            "png" | "astc" | "jpg" | "jpeg" | "webp" => ResourceType::Image,
+            "ogg" | "mp3" | "wav" | "flac" => ResourceType::Audio,
+            "mp4" | "webm" | "mkv" => ResourceType::Video,
+            "lua" | "hx" | "hscript" => ResourceType::Script,
+            "wgsl" | "glsl" | "vert" | "frag" => ResourceType::Shader,
+            "json" | "xml" | "toml" => ResourceType::Data,
             _ => ResourceType::Other,
         }
     }
 }
+pub mod handoff;
+pub mod loader;
+pub mod pipeline;
+pub mod query;
+pub mod scope;

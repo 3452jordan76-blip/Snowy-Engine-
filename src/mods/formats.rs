@@ -1,51 +1,53 @@
-use std::fs;
-use std::path::PathBuf;
 use super::adapters::psych::PsychMod;
 use super::adapters::vslice::VSliceMod;
+use super::adapters::snowy::SnowyMod;
+use std::fs;
+use std::path::PathBuf;
 
 #[derive(Debug, Clone)]
 pub enum LoadedMod {
     Psych(PsychMod),
     VSlice(VSliceMod),
+    Snowy(SnowyMod),
 }
 
 impl LoadedMod {
     pub fn from_location(location: ModLocation) -> Self {
         match location.format {
             ModFormat::PsychEngine => {
-                Self::Psych(PsychMod::new(
-                    location.id,
-                    location.path,
-                ))
+                Self::Psych(PsychMod::new(location.id, location.path))
             }
-
             ModFormat::VSlice => {
-                Self::VSlice(VSliceMod::new(
-                    location.id,
-                    location.path,
-                ))
+                Self::VSlice(VSliceMod::new(location.id, location.path))
+            }
+            ModFormat::Snowy => {
+                Self::Snowy(SnowyMod::new(location.id, location.path))
             }
         }
     }
 
     pub fn format_name(&self) -> &str {
         match self {
-            Self::Psych(mod_info) => mod_info.format_name(),
-            Self::VSlice(mod_info) => mod_info.format_name(),
+            Self::Psych(info) => info.format_name(),
+            Self::VSlice(info) => info.format_name(),
+            Self::Snowy(info) => info.format_name(),
         }
     }
 
     pub fn id(&self) -> &str {
         match self {
-            Self::Psych(mod_info) => &mod_info.id,
-            Self::VSlice(mod_info) => &mod_info.id,
+            Self::Psych(info) => &info.id,
+            Self::VSlice(info) => &info.id,
+            Self::Snowy(info) => &info.id,
         }
     }
 }
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ModFormat {
     PsychEngine,
     VSlice,
+    Snowy,
 }
 
 #[derive(Debug, Clone)]
@@ -58,9 +60,7 @@ pub struct ModLocation {
 pub struct ModFormatDetector;
 
 impl ModFormatDetector {
-    pub fn discover(
-        root: &str,
-    ) -> Result<Vec<ModLocation>, String> {
+    pub fn discover(root: &str) -> Result<Vec<ModLocation>, String> {
         let root = PathBuf::from(root);
         let mut found = Vec::new();
 
@@ -76,6 +76,12 @@ impl ModFormatDetector {
             &mut found,
         )?;
 
+        Self::scan_format(
+            &root.join("Mods-Snowy"),
+            ModFormat::Snowy,
+            &mut found,
+        )?;
+
         Ok(found)
     }
 
@@ -88,8 +94,7 @@ impl ModFormatDetector {
             return Ok(());
         }
 
-        let entries = fs::read_dir(folder)
-            .map_err(|e| e.to_string())?;
+        let entries = fs::read_dir(folder).map_err(|e| e.to_string())?;
 
         for entry in entries {
             let entry = entry.map_err(|e| e.to_string())?;
@@ -105,11 +110,9 @@ impl ModFormatDetector {
             };
 
             if id.is_empty()
-                || !id.chars().all(|c| {
-                    c.is_ascii_alphanumeric()
-                        || c == '_'
-                        || c == '-'
-                })
+                || !id
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
             {
                 continue;
             }
@@ -124,6 +127,7 @@ impl ModFormatDetector {
         Ok(())
     }
 }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,5 +160,20 @@ mod tests {
         assert_eq!(loaded.id(), "VSliceTest");
         assert_eq!(loaded.format_name(), "V-Slice");
         assert!(matches!(loaded, LoadedMod::VSlice(_)));
+    }
+
+    #[test]
+    fn crea_adaptador_snowy() {
+        let location = ModLocation {
+            id: "SnowyTest".into(),
+            format: ModFormat::Snowy,
+            path: PathBuf::from("Mods-Snowy/SnowyTest"),
+        };
+
+        let loaded = LoadedMod::from_location(location);
+
+        assert_eq!(loaded.id(), "SnowyTest");
+        assert_eq!(loaded.format_name(), "Snowy Engine");
+        assert!(matches!(loaded, LoadedMod::Snowy(_)));
     }
 }

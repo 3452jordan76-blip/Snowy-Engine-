@@ -2,6 +2,7 @@ use miniquad::*;
 use std::path::Path;
 
 use crate::graphics::atlas::SparrowAtlas;
+use crate::graphics::json_atlas::JsonAtlas;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -42,18 +43,18 @@ pub struct SpriteRenderer {
 
 impl SpriteRenderer {
     pub fn new(ctx: &mut dyn RenderingBackend) -> Result<Self, String> {
-        let shader = ctx.new_shader(
-            ShaderSource::Glsl {
-                vertex: VERTEX_SHADER,
-                fragment: FRAGMENT_SHADER,
-            },
-            ShaderMeta {
-                uniforms: UniformBlockLayout {
-                    uniforms: vec![],
+        let shader = ctx
+            .new_shader(
+                ShaderSource::Glsl {
+                    vertex: VERTEX_SHADER,
+                    fragment: FRAGMENT_SHADER,
                 },
-                images: vec!["tex".to_string()],
-            },
-        ).map_err(|e| format!("Error creando shader: {:?}", e))?;
+                ShaderMeta {
+                    uniforms: UniformBlockLayout { uniforms: vec![] },
+                    images: vec!["tex".to_string()],
+                },
+            )
+            .map_err(|e| format!("Error creando shader: {:?}", e))?;
 
         let pipeline = ctx.new_pipeline(
             &[BufferLayout {
@@ -151,42 +152,38 @@ impl SpriteRenderer {
 
         let vertices = Self::vertices(self.rect);
 
-        ctx.buffer_update(
-            self.vertex_buffer,
-            BufferSource::slice(&vertices),
-        );
+        ctx.buffer_update(self.vertex_buffer, BufferSource::slice(&vertices));
 
         Ok(())
     }
 
-    pub fn load_png(
+    pub fn load_png(&mut self, ctx: &mut dyn RenderingBackend, path: &Path) -> Result<(), String> {
+        let bytes = std::fs::read(path)
+            .map_err(|e| format!("No se pudo leer la imagen: {}", e))?;
+
+        self.load_png_bytes(ctx, &bytes)
+    }
+
+    pub fn load_png_bytes(
         &mut self,
         ctx: &mut dyn RenderingBackend,
-        path: &Path,
+        bytes: &[u8],
     ) -> Result<(), String> {
-        let image = image::open(path)
-            .map_err(|e| format!("No se pudo abrir la imagen: {}", e))?
+        let image = image::load_from_memory(bytes)
+            .map_err(|e| format!("No se pudo decodificar la imagen: {}", e))?
             .to_rgba8();
 
         let (width, height) = image.dimensions();
 
-        let gpu_width = u16::try_from(width)
-            .map_err(|_| "La imagen supera el ancho permitido".to_string())?;
+        let gpu_width =
+            u16::try_from(width).map_err(|_| "La imagen supera el ancho permitido".to_string())?;
 
-        let gpu_height = u16::try_from(height)
-            .map_err(|_| "La imagen supera el alto permitido".to_string())?;
+        let gpu_height =
+            u16::try_from(height).map_err(|_| "La imagen supera el alto permitido".to_string())?;
 
-        let texture = ctx.new_texture_from_rgba8(
-            gpu_width,
-            gpu_height,
-            image.as_raw(),
-        );
+        let texture = ctx.new_texture_from_rgba8(gpu_width, gpu_height, image.as_raw());
 
-        ctx.texture_set_filter(
-            texture,
-            FilterMode::Nearest,
-            MipmapFilterMode::None,
-        );
+        ctx.texture_set_filter(texture, FilterMode::Nearest, MipmapFilterMode::None);
 
         if let Some(old) = self.texture {
             ctx.delete_texture(old);
@@ -208,21 +205,23 @@ impl SpriteRenderer {
             return Err("Primero debes cargar una imagen".to_string());
         }
 
-        let frame = atlas.get_frame(frame_index)
+        let frame = atlas
+            .get_frame(frame_index)
             .ok_or_else(|| "Frame inexistente en el atlas".to_string())?;
 
-        let right = frame.x.checked_add(frame.width)
+        let right = frame
+            .x
+            .checked_add(frame.width)
             .ok_or_else(|| "Coordenada horizontal inválida".to_string())?;
 
-        let bottom = frame.y.checked_add(frame.height)
+        let bottom = frame
+            .y
+            .checked_add(frame.height)
             .ok_or_else(|| "Coordenada vertical inválida".to_string())?;
 
         let [texture_width, texture_height] = self.texture_size;
 
-        if frame.width == 0
-            || frame.height == 0
-            || right > texture_width
-            || bottom > texture_height
+        if frame.width == 0 || frame.height == 0 || right > texture_width || bottom > texture_height
         {
             return Err("El frame supera los límites de la imagen".to_string());
         }
@@ -239,10 +238,59 @@ impl SpriteRenderer {
         vertices[2].uv = [u1, v0];
         vertices[3].uv = [u0, v0];
 
-        ctx.buffer_update(
-            self.vertex_buffer,
-            BufferSource::slice(&vertices),
-        );
+        ctx.buffer_update(self.vertex_buffer, BufferSource::slice(&vertices));
+
+        Ok(())
+    }
+
+    pub fn set_json_frame(
+        &self,
+        ctx: &mut dyn RenderingBackend,
+        atlas: &JsonAtlas,
+        frame_index: usize,
+    ) -> Result<(), String> {
+        if self.texture.is_none() {
+            return Err("Primero debes cargar una imagen".to_string());
+        }
+
+        let frame = atlas
+            .get_frame(frame_index)
+            .ok_or_else(|| "Frame inexistente en el atlas JSON".to_string())?;
+
+        if frame.rotated {
+            return Err("Este frame JSON está rotado y aún no es compatible".to_string());
+        }
+
+        let right = frame
+            .x
+            .checked_add(frame.width)
+            .ok_or_else(|| "Coordenada horizontal inválida".to_string())?;
+
+        let bottom = frame
+            .y
+            .checked_add(frame.height)
+            .ok_or_else(|| "Coordenada vertical inválida".to_string())?;
+
+        let [texture_width, texture_height] = self.texture_size;
+
+        if frame.width == 0 || frame.height == 0 || right > texture_width || bottom > texture_height
+        {
+            return Err("El frame JSON supera los límites de la imagen".to_string());
+        }
+
+        let u0 = frame.x as f32 / texture_width as f32;
+        let v0 = frame.y as f32 / texture_height as f32;
+        let u1 = right as f32 / texture_width as f32;
+        let v1 = bottom as f32 / texture_height as f32;
+
+        let mut vertices = Self::vertices(self.rect);
+
+        vertices[0].uv = [u0, v1];
+        vertices[1].uv = [u1, v1];
+        vertices[2].uv = [u1, v0];
+        vertices[3].uv = [u0, v0];
+
+        ctx.buffer_update(self.vertex_buffer, BufferSource::slice(&vertices));
 
         Ok(())
     }

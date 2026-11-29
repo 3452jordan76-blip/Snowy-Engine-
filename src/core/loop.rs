@@ -35,9 +35,7 @@ impl GameLoop {
             let frame_start = Instant::now();
 
             let target_fps = engine.graphics.config.target_fps.max(1);
-            let target_time = Duration::from_secs_f64(
-                1.0 / target_fps as f64
-            );
+            let target_time = Duration::from_secs_f64(1.0 / target_fps as f64);
 
             let delta = if first_frame {
                 first_frame = false;

@@ -1,12 +1,12 @@
-mod core;
-mod graphics;
 mod audio;
+mod core;
 mod gameplay;
+mod graphics;
 mod input;
 mod mods;
+mod platform;
 mod resources;
 mod scripting;
-mod platform;
 
 fn main() {
     println!("================================");
@@ -19,9 +19,7 @@ fn main() {
     engine.initialize();
     println!("\n--- PRUEBA PNG DESDE RESOURCE MANAGER ---");
 
-    let png_path = std::path::Path::new(
-        "Mods-PE/test-mod/characters/hero.png"
-    );
+    let png_path = std::path::Path::new("Mods-PE/test-mod/characters/hero.png");
 
     match engine.resources.load_png(png_path) {
         Ok(image) => {
@@ -37,9 +35,7 @@ fn main() {
 
     println!("\n--- PRUEBA DEL LECTOR PNG ---");
 
-    let image_path = std::path::Path::new(
-        "Mods-PE/test-mod/characters/hero.png"
-    );
+    let image_path = std::path::Path::new("Mods-PE/test-mod/characters/hero.png");
 
     match graphics::image::ImageData::load_png(image_path) {
         Ok(image) => {
@@ -55,11 +51,7 @@ fn main() {
     }
     println!("\n--- PREPARANDO MOTOR ---");
 
-    match core::boot::prepare_active_mods(
-        ".",
-        &mut mod_manager,
-        &mut engine,
-    ) {
+    match core::boot::prepare_active_mods(".", &mut mod_manager, &mut engine) {
         Ok(loaded_mods) => {
             println!("\nMotor preparado correctamente");
             println!("Mods activos: {}", loaded_mods.len());

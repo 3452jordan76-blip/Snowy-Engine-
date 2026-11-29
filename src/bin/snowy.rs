@@ -1,14 +1,14 @@
 use miniquad::*;
 
-use ReyliEngine::core::{boot::prepare_active_mods, Engine};
-use ReyliEngine::graphics::renderer::SpriteRenderer;
-use ReyliEngine::mods::ModManager;
+use ReyliEngine::core::{Engine, boot::prepare_active_mods};
 use ReyliEngine::platform::engine_data_dir;
+use ReyliEngine::ui::title::TitleScreen;
+use ReyliEngine::mods::ModManager;
 
 struct SnowyApp {
     graphics: Box<dyn RenderingBackend>,
-    renderer: SpriteRenderer,
     engine: Engine,
+    title: Option<TitleScreen>,
     last_update: f64,
 }
 
@@ -19,74 +19,72 @@ impl SnowyApp {
 
         let mut mod_manager = ModManager::new();
 
-        match engine_data_dir() {
-            Ok(engine_root) => {
-                println!("Carpeta de datos: {}", engine_root.display());
+        let engine_root = match engine_data_dir() {
+            Ok(root) => {
+                println!("Carpeta de datos: {}", root.display());
 
-                let engine_root = engine_root.to_string_lossy();
-
-                match prepare_active_mods(&engine_root, &mut mod_manager, &mut engine) {
+                match prepare_active_mods(
+                    &root.to_string_lossy(),
+                    &mut mod_manager,
+                    &mut engine,
+                ) {
                     Ok(mods) => {
                         println!("Mods preparados: {}", mods.len());
                         println!("Personajes: {}", engine.characters.count());
                     }
                     Err(error) => {
-                        eprintln!("Error preparando mods: {}", error);
+                        eprintln!("Error preparando mods: {error}");
                     }
                 }
+
+                Some(root)
             }
             Err(error) => {
-                eprintln!("Error obteniendo la carpeta de datos: {}", error);
+                eprintln!("Error obteniendo carpeta de datos: {error}");
+                None
             }
-        }
+        };
 
         let mut graphics = window::new_rendering_backend();
 
-        let mut renderer =
-            SpriteRenderer::new(graphics.as_mut()).expect("No se pudo iniciar el renderizador");
+        let (width, height) = window::screen_size();
 
-        if let Some(asset) = engine.character_assets.first() {
-            if let Some(image_path) = asset.image_path.as_deref() {
-                println!("Cargando personaje: {}", asset.character.id);
-
-                if let Err(error) = renderer.load_png(graphics.as_mut(), image_path) {
-                    eprintln!("Error cargando personaje: {}", error);
-                } else if let Some([width, height]) = renderer.texture_size() {
-                    let scale = asset.character.scale.max(0.01);
-
-                    let display_width = (width as f32 / 1280.0) * 2.0 * scale;
-
-                    let display_height = (height as f32 / 720.0) * 2.0 * scale;
-
-                    let center_x = asset.character.position[0] / 640.0;
-
-                    let center_y = -0.45 - asset.character.position[1] / 360.0;
-
-                    if let Err(error) = renderer.set_rect(
-                        graphics.as_mut(),
-                        center_x,
-                        center_y,
-                        display_width,
-                        display_height,
-                    ) {
-                        eprintln!("Error configurando sprite: {}", error);
-                    } else {
-                        println!("Sprite preparado: {}x{} | escala {}", width, height, scale);
-                    }
+        let title = engine_root.as_ref().and_then(|root| {
+            match TitleScreen::new(
+                graphics.as_mut(),
+                root,
+                &mut engine.resources,
+            ) {
+                Ok(title) => {
+                    println!("Title Screen iniciado");
+                    Some(title)
                 }
-            } else {
-                eprintln!("El personaje no tiene una imagen PNG localizada");
+                Err(error) => {
+                    eprintln!("Error iniciando Title Screen: {error}");
+                    None
+                }
             }
-        } else {
-            eprintln!("No hay personajes gráficos en los mods activos");
+        });
+
+        let mut app = Self {
+            graphics,
+            engine,
+            title,
+            last_update: date::now(),
+        };
+
+        if let Some(title) = app.title.as_mut() {
+            let (width, height) = (width, height);
+            if let Err(error) = title.resize(
+                app.graphics.as_mut(),
+                width,
+                height,
+            ) {
+                eprintln!("Error ajustando Title: {error}");
+            }
         }
 
-        Self {
-            graphics,
-            renderer,
-            engine,
-            last_update: date::now(),
-        }
+        app
     }
 }
 
@@ -98,16 +96,43 @@ impl EventHandler for SnowyApp {
 
         self.engine.graphics.update_frame_time(delta);
         self.engine.characters.update(delta);
+
+        if let Some(title) = self.title.as_mut() {
+            let (width, height) = window::screen_size();
+
+            title.update(
+                self.graphics.as_mut(),
+                &mut self.engine.resources,
+                delta,
+                width,
+                height,
+            );
+        }
     }
 
     fn draw(&mut self) {
-        self.graphics
-            .begin_default_pass(PassAction::clear_color(0.035, 0.020, 0.075, 1.0));
+        self.graphics.begin_default_pass(
+            PassAction::clear_color(0.035, 0.020, 0.075, 1.0),
+        );
 
-        self.renderer.draw(self.graphics.as_mut());
+        if let Some(title) = self.title.as_ref() {
+            title.draw(self.graphics.as_mut());
+        }
 
         self.graphics.end_render_pass();
         self.graphics.commit_frame();
+    }
+
+    fn resize_event(&mut self, width: f32, height: f32) {
+        if let Some(title) = self.title.as_mut() {
+            if let Err(error) = title.resize(
+                self.graphics.as_mut(),
+                width,
+                height,
+            ) {
+                eprintln!("Error redimensionando Title: {error}");
+            }
+        }
     }
 }
 

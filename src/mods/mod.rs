@@ -1,18 +1,17 @@
-
-pub mod catalog;
-pub mod importer;
 pub mod adapters;
+pub mod catalog;
 pub mod formats;
+pub mod importer;
 
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
-use serde::{Deserialize, Serialize};
 
 use crate::input::InputManager;
 
 use self::catalog::{ModCatalog, ModStatus};
-use self::importer::detect::ArchiveModFormat;
 use self::formats::{LoadedMod, ModFormat, ModLocation};
+use self::importer::detect::ArchiveModFormat;
 
 #[derive(Debug, Deserialize)]
 pub struct ModManifest {
@@ -44,10 +43,7 @@ impl ModManager {
 
     // ADMINISTRADOR ANTIGUO
 
-    pub fn discover_mods(
-        &mut self,
-        mods_path: &str,
-    ) -> Result<usize, Box<dyn std::error::Error>> {
+    pub fn discover_mods(&mut self, mods_path: &str) -> Result<usize, Box<dyn std::error::Error>> {
         self.available_mods.clear();
 
         for entry in fs::read_dir(mods_path)? {
@@ -57,9 +53,7 @@ impl ModManager {
                 continue;
             }
 
-            let folder_id = entry.file_name()
-                .to_string_lossy()
-                .into_owned();
+            let folder_id = entry.file_name().to_string_lossy().into_owned();
 
             if !Self::valid_id(&folder_id) {
                 continue;
@@ -71,9 +65,7 @@ impl ModManager {
                 continue;
             };
 
-            let Ok(manifest) =
-                serde_json::from_str::<ModManifest>(&json)
-            else {
+            let Ok(manifest) = serde_json::from_str::<ModManifest>(&json) else {
                 continue;
             };
 
@@ -99,9 +91,7 @@ impl ModManager {
             return Err("Mod no registrado".into());
         }
 
-        let path = Path::new(mods_path)
-            .join(mod_id)
-            .join("mod.json");
+        let path = Path::new(mods_path).join(mod_id).join("mod.json");
 
         let json = fs::read_to_string(path)?;
         let manifest = serde_json::from_str(&json)?;
@@ -149,9 +139,7 @@ impl ModManager {
         Ok(results)
     }
 
-    fn count_files(
-        folder: &Path,
-    ) -> Result<usize, Box<dyn std::error::Error>> {
+    fn count_files(folder: &Path) -> Result<usize, Box<dyn std::error::Error>> {
         let mut count = 0;
 
         for entry in fs::read_dir(folder)? {
@@ -181,10 +169,7 @@ impl ModManager {
             input.save_mod_config(current_mod)?;
         }
 
-        let config_path = format!(
-            "config/mods/{}/controls.json",
-            mod_id
-        );
+        let config_path = format!("config/mods/{}/controls.json", mod_id);
 
         *input = InputManager::new();
 
@@ -205,6 +190,7 @@ impl ModManager {
         match format {
             ArchiveModFormat::PsychEngine => "PsychEngine",
             ArchiveModFormat::VSlice => "VSlice",
+            ArchiveModFormat::Snowy => "Snowy",
             _ => "Unknown",
         }
     }
@@ -216,10 +202,7 @@ impl ModManager {
             .join("active.json")
     }
 
-    pub fn discover_installed_mods(
-        &self,
-        engine_root: &str,
-    ) -> Vec<catalog::InstalledMod> {
+    pub fn discover_installed_mods(&self, engine_root: &str) -> Vec<catalog::InstalledMod> {
         ModCatalog::scan(Path::new(engine_root))
     }
 
@@ -236,9 +219,7 @@ impl ModManager {
         let installed = ModCatalog::scan(Path::new(engine_root));
 
         let found = installed.iter().find(|game_mod| {
-            game_mod.id == mod_id
-                && Self::format_key(&game_mod.format)
-                    == Self::format_key(format)
+            game_mod.id == mod_id && Self::format_key(&game_mod.format) == Self::format_key(format)
         });
 
         let game_mod = found.ok_or("Mod no encontrado")?;
@@ -276,9 +257,8 @@ impl ModManager {
 
         let previous = self.active_mods.len();
 
-        self.active_mods.retain(|active| {
-            !(active.id == mod_id && active.format == key)
-        });
+        self.active_mods
+            .retain(|active| !(active.id == mod_id && active.format == key));
 
         if previous == self.active_mods.len() {
             return Ok(());
@@ -287,31 +267,21 @@ impl ModManager {
         self.save_active_mods(engine_root)
     }
 
-    pub fn save_active_mods(
-        &self,
-        engine_root: &str,
-    ) -> Result<(), String> {
+    pub fn save_active_mods(&self, engine_root: &str) -> Result<(), String> {
         let path = Self::active_file(engine_root);
 
-        let parent = path.parent()
-            .ok_or("Ruta de configuracion invalida")?;
+        let parent = path.parent().ok_or("Ruta de configuracion invalida")?;
 
-        fs::create_dir_all(parent)
-            .map_err(|e| e.to_string())?;
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
 
-        let json = serde_json::to_string_pretty(&self.active_mods)
-            .map_err(|e| e.to_string())?;
+        let json = serde_json::to_string_pretty(&self.active_mods).map_err(|e| e.to_string())?;
 
-        fs::write(path, json)
-            .map_err(|e| e.to_string())?;
+        fs::write(path, json).map_err(|e| e.to_string())?;
 
         Ok(())
     }
 
-    pub fn load_active_mods(
-        &mut self,
-        engine_root: &str,
-    ) -> Result<usize, String> {
+    pub fn load_active_mods(&mut self, engine_root: &str) -> Result<usize, String> {
         let path = Self::active_file(engine_root);
 
         if !path.exists() {
@@ -319,12 +289,10 @@ impl ModManager {
             return Ok(0);
         }
 
-        let json = fs::read_to_string(path)
-            .map_err(|e| e.to_string())?;
+        let json = fs::read_to_string(path).map_err(|e| e.to_string())?;
 
         let saved: Vec<ActiveMod> =
-            serde_json::from_str(&json)
-                .map_err(|e| format!("Configuracion invalida: {}", e))?;
+            serde_json::from_str(&json).map_err(|e| format!("Configuracion invalida: {}", e))?;
 
         let installed = ModCatalog::scan(Path::new(engine_root));
 
@@ -338,13 +306,13 @@ impl ModManager {
             let format = match active.format.as_str() {
                 "PsychEngine" => ArchiveModFormat::PsychEngine,
                 "VSlice" => ArchiveModFormat::VSlice,
+                "Snowy" => ArchiveModFormat::Snowy,
                 _ => continue,
             };
 
             let exists = installed.iter().any(|game_mod| {
                 game_mod.id == active.id
-                    && Self::format_key(&game_mod.format)
-                        == Self::format_key(&format)
+                    && Self::format_key(&game_mod.format) == Self::format_key(&format)
                     && matches!(&game_mod.status, ModStatus::Valid)
             });
 
@@ -361,10 +329,7 @@ impl ModManager {
 
     // PREPARAR LOS ADAPTADORES DE LOS MODS ACTIVOS
 
-    pub fn build_loaded_mods(
-        &self,
-        engine_root: &str,
-    ) -> Vec<LoadedMod> {
+    pub fn build_loaded_mods(&self, engine_root: &str) -> Vec<LoadedMod> {
         let installed = ModCatalog::scan(Path::new(engine_root));
         let mut loaded = Vec::new();
 
@@ -372,13 +337,13 @@ impl ModManager {
             let format = match active.format.as_str() {
                 "PsychEngine" => ArchiveModFormat::PsychEngine,
                 "VSlice" => ArchiveModFormat::VSlice,
+                "Snowy" => ArchiveModFormat::Snowy,
                 _ => continue,
             };
 
             let found = installed.iter().find(|game_mod| {
                 game_mod.id == active.id
-                    && Self::format_key(&game_mod.format)
-                        == Self::format_key(&format)
+                    && Self::format_key(&game_mod.format) == Self::format_key(&format)
                     && matches!(&game_mod.status, ModStatus::Valid)
             });
 
@@ -389,6 +354,7 @@ impl ModManager {
             let adapter_format = match format {
                 ArchiveModFormat::PsychEngine => ModFormat::PsychEngine,
                 ArchiveModFormat::VSlice => ModFormat::VSlice,
+                ArchiveModFormat::Snowy => ModFormat::Snowy,
                 _ => continue,
             };
 
@@ -406,9 +372,9 @@ impl ModManager {
 
     fn valid_id(mod_id: &str) -> bool {
         !mod_id.is_empty()
-            && mod_id.chars().all(|c| {
-                c.is_ascii_alphanumeric() || c == '_' || c == '-'
-            })
+            && mod_id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
     }
 }
 
@@ -427,26 +393,32 @@ mod activation_tests {
 
         let psych = root.join("Mods-PE/PsychTest");
         let vslice = root.join("Mods-VSlice/VSliceTest");
+        let snowy = root.join("Mods-Snowy/SnowyTest");
         let incomplete = root.join("Mods-PE/Incomplete");
 
         fs::create_dir_all(&psych).unwrap();
         fs::create_dir_all(&vslice).unwrap();
+        fs::create_dir_all(&snowy).unwrap();
         fs::create_dir_all(&incomplete).unwrap();
 
         fs::write(
             psych.join("pack.json"),
             r#"{"name":"Psych Test","version":"1.0.0"}"#,
-        ).unwrap();
+        )
+        .unwrap();
 
         fs::write(
             vslice.join("_polymod_meta.json"),
             r#"{"title":"VSlice Test","mod_version":"1.0.0"}"#,
-        ).unwrap();
+        )
+        .unwrap();
 
         fs::write(
-            incomplete.join("pack.json"),
-            r#"{"version":"1.0.0"}"#,
+            snowy.join("snowy.json"),
+            r#"{"id":"snowy-test","name":"Snowy Test","version":"1.0.0","engine":"Snowy"}"#,
         ).unwrap();
+
+        fs::write(incomplete.join("pack.json"), r#"{"version":"1.0.0"}"#).unwrap();
 
         root
     }
@@ -458,47 +430,45 @@ mod activation_tests {
 
         let mut manager = ModManager::new();
 
-        manager.activate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::PsychEngine,
-            "PsychTest",
-        ).unwrap();
+        manager
+            .activate_installed_mod(engine_root, &ArchiveModFormat::PsychEngine, "PsychTest")
+            .unwrap();
 
-        manager.activate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::VSlice,
-            "VSliceTest",
-        ).unwrap();
+        manager
+            .activate_installed_mod(engine_root, &ArchiveModFormat::VSlice, "VSliceTest")
+            .unwrap();
 
-        assert_eq!(manager.active_mods.len(), 2);
+        manager
+            .activate_installed_mod(engine_root, &ArchiveModFormat::Snowy, "SnowyTest")
+            .unwrap();
 
-        manager.activate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::PsychEngine,
-            "PsychTest",
-        ).unwrap();
+        assert_eq!(manager.active_mods.len(), 3);
 
-        assert_eq!(manager.active_mods.len(), 2);
+        manager
+            .activate_installed_mod(engine_root, &ArchiveModFormat::PsychEngine, "PsychTest")
+            .unwrap();
+
+        assert_eq!(manager.active_mods.len(), 3);
 
         let mut restored = ModManager::new();
 
         let count = restored.load_active_mods(engine_root).unwrap();
 
-        assert_eq!(count, 2);
+        assert_eq!(count, 3);
 
-        restored.deactivate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::PsychEngine,
-            "PsychTest",
-        ).unwrap();
+        restored
+            .deactivate_installed_mod(engine_root, &ArchiveModFormat::PsychEngine, "PsychTest")
+            .unwrap();
 
-        assert_eq!(restored.active_mods.len(), 1);
-        assert_eq!(restored.active_mods[0].id, "VSliceTest");
+        assert_eq!(restored.active_mods.len(), 2);
+        assert!(restored.active_mods.iter().any(|m| m.id == "VSliceTest"));
+        assert!(restored.active_mods.iter().any(|m| m.id == "SnowyTest"));
 
         let mut reloaded = ModManager::new();
 
-        assert_eq!(reloaded.load_active_mods(engine_root).unwrap(), 1);
-        assert_eq!(reloaded.active_mods[0].id, "VSliceTest");
+        assert_eq!(reloaded.load_active_mods(engine_root).unwrap(), 2);
+        assert!(reloaded.active_mods.iter().any(|m| m.id == "VSliceTest"));
+        assert!(reloaded.active_mods.iter().any(|m| m.id == "SnowyTest"));
 
         fs::remove_dir_all(root).unwrap();
     }
@@ -516,17 +486,17 @@ mod activation_tests {
             "../PsychTest",
         ).is_err());
 
-        assert!(manager.activate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::PsychEngine,
-            "NoExiste",
-        ).is_err());
+        assert!(
+            manager
+                .activate_installed_mod(engine_root, &ArchiveModFormat::PsychEngine, "NoExiste",)
+                .is_err()
+        );
 
-        assert!(manager.activate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::PsychEngine,
-            "Incomplete",
-        ).is_err());
+        assert!(
+            manager
+                .activate_installed_mod(engine_root, &ArchiveModFormat::PsychEngine, "Incomplete",)
+                .is_err()
+        );
 
         assert!(manager.active_mods.is_empty());
 
@@ -550,53 +520,70 @@ mod loaded_mods_tests {
 
         let psych = root.join("Mods-PE/PsychTest");
         let vslice = root.join("Mods-VSlice/VSliceTest");
+        let snowy = root.join("Mods-Snowy/SnowyTest");
         let inactive = root.join("Mods-PE/Inactive");
 
         fs::create_dir_all(&psych).unwrap();
         fs::create_dir_all(&vslice).unwrap();
+        fs::create_dir_all(&snowy).unwrap();
         fs::create_dir_all(&inactive).unwrap();
 
         fs::write(
             psych.join("pack.json"),
             r#"{"name":"Psych Test","version":"1.0.0"}"#,
-        ).unwrap();
+        )
+        .unwrap();
 
         fs::write(
             vslice.join("_polymod_meta.json"),
             r#"{"title":"VSlice Test","mod_version":"1.0.0"}"#,
+        )
+        .unwrap();
+
+        fs::write(
+            snowy.join("snowy.json"),
+            r#"{"id":"snowy-test","name":"Snowy Test","version":"1.0.0","engine":"Snowy"}"#,
         ).unwrap();
 
         fs::write(
             inactive.join("pack.json"),
             r#"{"name":"Inactive","version":"1.0.0"}"#,
-        ).unwrap();
+        )
+        .unwrap();
 
         let engine_root = root.to_str().unwrap();
         let mut manager = ModManager::new();
 
-        manager.activate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::PsychEngine,
-            "PsychTest",
-        ).unwrap();
+        manager
+            .activate_installed_mod(engine_root, &ArchiveModFormat::PsychEngine, "PsychTest")
+            .unwrap();
 
-        manager.activate_installed_mod(
-            engine_root,
-            &ArchiveModFormat::VSlice,
-            "VSliceTest",
-        ).unwrap();
+        manager
+            .activate_installed_mod(engine_root, &ArchiveModFormat::VSlice, "VSliceTest")
+            .unwrap();
+
+        manager
+            .activate_installed_mod(engine_root, &ArchiveModFormat::Snowy, "SnowyTest")
+            .unwrap();
 
         let loaded = manager.build_loaded_mods(engine_root);
 
-        assert_eq!(loaded.len(), 2);
-        assert!(loaded.iter().any(|m|
-            m.id() == "PsychTest"
-                && m.format_name() == "Psych Engine"
-        ));
-        assert!(loaded.iter().any(|m|
-            m.id() == "VSliceTest"
-                && m.format_name() == "V-Slice"
-        ));
+        assert_eq!(loaded.len(), 3);
+        assert!(
+            loaded
+                .iter()
+                .any(|m| m.id() == "PsychTest" && m.format_name() == "Psych Engine")
+        );
+        assert!(
+            loaded
+                .iter()
+                .any(|m| m.id() == "VSliceTest" && m.format_name() == "V-Slice")
+        );
+        assert!(
+            loaded
+                .iter()
+                .any(|m| m.id() == "SnowyTest" && m.format_name() == "Snowy Engine")
+        );
         assert!(!loaded.iter().any(|m| m.id() == "Inactive"));
 
         fs::remove_dir_all(root).unwrap();

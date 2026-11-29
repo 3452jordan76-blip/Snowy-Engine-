@@ -1,9 +1,10 @@
-pub mod core;
-pub mod graphics;
 pub mod audio;
+pub mod core;
 pub mod gameplay;
+pub mod graphics;
 pub mod input;
 pub mod mods;
+pub mod platform;
 pub mod resources;
 pub mod scripting;
-pub mod platform;
+pub mod ui;

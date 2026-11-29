@@ -1,4 +1,3 @@
-
 use std::collections::HashSet;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -27,11 +26,9 @@ pub struct ArchiveReader;
 
 impl ArchiveReader {
     pub fn inspect(path: &Path) -> Result<ArchiveInfo, String> {
-        let file = File::open(path)
-            .map_err(|e| format!("No se pudo abrir el archivo: {}", e))?;
+        let file = File::open(path).map_err(|e| format!("No se pudo abrir el archivo: {}", e))?;
 
-        let mut archive = ZipArchive::new(file)
-            .map_err(|e| format!("ZIP invalido: {}", e))?;
+        let mut archive = ZipArchive::new(file).map_err(|e| format!("ZIP invalido: {}", e))?;
 
         if archive.len() > MAX_ENTRIES {
             return Err("El ZIP contiene demasiados archivos".into());
@@ -42,13 +39,15 @@ impl ArchiveReader {
         let mut paths = HashSet::new();
 
         for index in 0..archive.len() {
-            let entry = archive.by_index(index)
+            let entry = archive
+                .by_index(index)
                 .map_err(|e| format!("Error leyendo ZIP: {}", e))?;
 
-            let enclosed_path = entry.enclosed_name()
-    .ok_or("El ZIP contiene una ruta peligrosa")?;
+            let enclosed_path = entry
+                .enclosed_name()
+                .ok_or("El ZIP contiene una ruta peligrosa")?;
 
-let safe_path = Self::validate_path(&enclosed_path)?;
+            let safe_path = Self::validate_path(&enclosed_path)?;
 
             if !paths.insert(safe_path.clone()) {
                 return Err("El ZIP contiene rutas duplicadas".into());
@@ -81,23 +80,20 @@ let safe_path = Self::validate_path(&enclosed_path)?;
         })
     }
 
-    pub fn extract_to(
-        archive_path: &Path,
-        destination: &Path,
-    ) -> Result<usize, String> {
+    pub fn extract_to(archive_path: &Path, destination: &Path) -> Result<usize, String> {
         if destination.exists() {
             return Err("La carpeta de destino ya existe".into());
         }
 
-        let parent = destination.parent()
-    .filter(|path| !path.as_os_str().is_empty())
-    .unwrap_or_else(|| Path::new("."));
+        let parent = destination
+            .parent()
+            .filter(|path| !path.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."));
 
         fs::create_dir_all(parent)
             .map_err(|e| format!("No se pudo crear la carpeta padre: {}", e))?;
 
-        fs::create_dir(destination)
-            .map_err(|e| format!("No se pudo crear el destino: {}", e))?;
+        fs::create_dir(destination).map_err(|e| format!("No se pudo crear el destino: {}", e))?;
 
         let result = Self::extract_inner(archive_path, destination);
 
@@ -108,15 +104,11 @@ let safe_path = Self::validate_path(&enclosed_path)?;
         result
     }
 
-    fn extract_inner(
-        archive_path: &Path,
-        destination: &Path,
-    ) -> Result<usize, String> {
-        let file = File::open(archive_path)
-            .map_err(|e| format!("No se pudo abrir el ZIP: {}", e))?;
+    fn extract_inner(archive_path: &Path, destination: &Path) -> Result<usize, String> {
+        let file =
+            File::open(archive_path).map_err(|e| format!("No se pudo abrir el ZIP: {}", e))?;
 
-        let mut archive = ZipArchive::new(file)
-            .map_err(|e| format!("ZIP invalido: {}", e))?;
+        let mut archive = ZipArchive::new(file).map_err(|e| format!("ZIP invalido: {}", e))?;
 
         if archive.len() > MAX_ENTRIES {
             return Err("El ZIP contiene demasiados archivos".into());
@@ -128,20 +120,23 @@ let safe_path = Self::validate_path(&enclosed_path)?;
         let mut buffer = [0u8; 8192];
 
         for index in 0..archive.len() {
-            let mut entry = archive.by_index(index)
+            let mut entry = archive
+                .by_index(index)
                 .map_err(|e| format!("Error leyendo ZIP: {}", e))?;
 
-            if entry.unix_mode()
+            if entry
+                .unix_mode()
                 .map(|mode| mode & 0o170000 == 0o120000)
                 .unwrap_or(false)
             {
                 return Err("El ZIP contiene enlaces simbolicos".into());
             }
 
-            let enclosed_path = entry.enclosed_name()
-    .ok_or("El ZIP contiene una ruta peligrosa")?;
+            let enclosed_path = entry
+                .enclosed_name()
+                .ok_or("El ZIP contiene una ruta peligrosa")?;
 
-let safe_path = Self::validate_path(&enclosed_path)?;
+            let safe_path = Self::validate_path(&enclosed_path)?;
 
             if !paths.insert(safe_path.clone()) {
                 return Err("El ZIP contiene rutas duplicadas".into());
@@ -161,11 +156,9 @@ let safe_path = Self::validate_path(&enclosed_path)?;
                 return Err("Un archivo supera el limite de 128 MB".into());
             }
 
-            let parent = output_path.parent()
-                .ok_or("Ruta de archivo invalida")?;
+            let parent = output_path.parent().ok_or("Ruta de archivo invalida")?;
 
-            fs::create_dir_all(parent)
-                .map_err(|e| format!("Error creando carpeta: {}", e))?;
+            fs::create_dir_all(parent).map_err(|e| format!("Error creando carpeta: {}", e))?;
 
             let mut output = OpenOptions::new()
                 .write(true)
@@ -176,7 +169,8 @@ let safe_path = Self::validate_path(&enclosed_path)?;
             let mut file_size = 0u64;
 
             loop {
-                let read = entry.read(&mut buffer)
+                let read = entry
+                    .read(&mut buffer)
                     .map_err(|e| format!("Error extrayendo archivo: {}", e))?;
 
                 if read == 0 {
@@ -199,7 +193,8 @@ let safe_path = Self::validate_path(&enclosed_path)?;
                     return Err("La extraccion supera 512 MB".into());
                 }
 
-                output.write_all(&buffer[..read])
+                output
+                    .write_all(&buffer[..read])
                     .map_err(|e| format!("Error escribiendo archivo: {}", e))?;
             }
 
@@ -215,9 +210,9 @@ let safe_path = Self::validate_path(&enclosed_path)?;
 
     fn validate_path(path: &Path) -> Result<PathBuf, String> {
         if path.as_os_str().is_empty()
-            || !path.components().all(|component| {
-                matches!(component, Component::Normal(_))
-            })
+            || !path
+                .components()
+                .all(|component| matches!(component, Component::Normal(_)))
         {
             return Err("El ZIP contiene una ruta peligrosa".into());
         }

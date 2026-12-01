@@ -491,7 +491,8 @@ fn parse_bitmap_font(xml: &str) -> Result<(HashMap<u32, BitmapGlyph>, u32), Stri
 
     let mut glyphs = HashMap::new();
 
-    for (_, rest) in xml.match_indices("<char ") {
+    for (index, _) in xml.match_indices("<char ") {
+        let rest = &xml[index..];
         let tag = rest
             .split_once('>')
             .map(|(tag, _)| tag)

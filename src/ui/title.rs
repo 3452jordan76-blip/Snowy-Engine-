@@ -470,14 +470,11 @@ impl TitleScreen {
 
 fn parse_bitmap_font(xml: &str) -> Result<(HashMap<u32, BitmapGlyph>, u32), String> {
     fn attribute(tag: &str, name: &str) -> Option<String> {
-        tag.split_whitespace().skip(1).find_map(|part| {
-            let (key, value) = part.split_once('=')?;
-            if key == name {
-                Some(value.trim_matches('"').trim_matches('/').to_string())
-            } else {
-                None
-            }
-        })
+        let needle = format!("{name}=\"");
+        let start = tag.find(&needle)? + needle.len();
+        let rest = &tag[start..];
+        let end = rest.find('"')?;
+        Some(rest[..end].to_string())
     }
 
     let xml = xml.trim_start_matches('\u{feff}');
@@ -525,6 +522,10 @@ fn parse_bitmap_font(xml: &str) -> Result<(HashMap<u32, BitmapGlyph>, u32), Stri
                 xadvance: signed("xadvance")?,
             },
         );
+    }
+
+    if glyphs.is_empty() {
+        return Err("La fuente bitmap no contiene caracteres".to_string());
     }
 
     Ok((glyphs, line_height))

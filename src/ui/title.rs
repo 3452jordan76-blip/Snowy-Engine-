@@ -30,6 +30,66 @@ struct BitmapGlyph {
     xadvance: i32,
 }
 
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+struct ElementLayout {
+    visible: bool,
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+}
+
+impl Default for ElementLayout {
+    fn default() -> Self {
+        Self {
+            visible: true,
+            x: 0.0,
+            y: 0.0,
+            width: 0.0,
+            height: 0.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+struct TitleLayout {
+    background: ElementLayout,
+    logo: ElementLayout,
+    gf: ElementLayout,
+    mobile_text: ElementLayout,
+}
+
+impl Default for TitleLayout {
+    fn default() -> Self {
+        Self {
+            background: ElementLayout {
+                visible: false,
+                ..Default::default()
+            },
+            logo: ElementLayout {
+                x: -0.58,
+                y: 0.68,
+                height: 0.52,
+                ..Default::default()
+            },
+            gf: ElementLayout {
+                x: -0.58,
+                y: -0.20,
+                height: 0.90,
+                ..Default::default()
+            },
+            mobile_text: ElementLayout {
+                x: 0.0,
+                y: -0.72,
+                width: 1.45,
+                ..Default::default()
+            },
+        }
+    }
+}
+
 pub struct TitleScreen {
     pipeline: ResourcePipeline,
     handoff: AssetHandoff,
@@ -56,6 +116,7 @@ pub struct TitleScreen {
     logo_frame_position: usize,
     logo_timer: f32,
 
+    layout: TitleLayout,
     state: TitleLoadState,
 }
 
@@ -111,6 +172,16 @@ impl TitleScreen {
         let mut pipeline = ResourcePipeline::new();
         pipeline.request(&query, &catalog, manager)?;
 
+        let layout_path = engine_root.join("Assets/Snowy/UI/title.json");
+        let layout = match std::fs::read_to_string(&layout_path) {
+            Ok(contents) => serde_json::from_str::<TitleLayout>(&contents)
+                .map_err(|error| format!("Error en title.json: {error}"))?,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => TitleLayout::default(),
+            Err(error) => {
+                return Err(format!("No se pudo leer title.json: {error}"));
+            }
+        };
+
         Ok(Self {
             pipeline,
             handoff: AssetHandoff::new(),
@@ -134,6 +205,7 @@ impl TitleScreen {
             logo_frames: Vec::new(),
             logo_frame_position: 0,
             logo_timer: 0.0,
+            layout,
             state: TitleLoadState::Loading,
         })
     }
@@ -351,40 +423,84 @@ impl TitleScreen {
             return Ok(());
         }
 
-        self.background.set_rect(ctx, 0.0, 0.0, 2.0, 2.0)?;
+        if self.layout.background.visible {
+            self.background.set_rect(ctx, 0.0, 0.0, 2.0, 2.0)?;
+        }
 
-        if let Some(atlas) = &self.logo_atlas {
-            if let Some(index) = self.logo_frames.first() {
-                if let Some(frame) = atlas.get_frame(*index as usize) {
-                    let height = 0.72;
-                    let aspect = frame.width as f32 / frame.height.max(1) as f32;
-                    let width = (height * aspect).min(1.75);
+        if self.layout.logo.visible {
+            if let Some(atlas) = &self.logo_atlas {
+                if let Some(index) = self.logo_frames.first() {
+                    if let Some(frame) = atlas.get_frame(*index as usize) {
+                        let aspect = frame.width as f32 / frame.height.max(1) as f32;
+                        let height = if self.layout.logo.height > 0.0 {
+                            self.layout.logo.height
+                        } else {
+                            0.82
+                        };
+                        let width = if self.layout.logo.width > 0.0 {
+                            self.layout.logo.width
+                        } else {
+                            (height * aspect).min(1.75)
+                        };
 
-                    self.logo.set_rect(ctx, 0.0, 0.28, width, height)?;
-
-                    self.logo.set_frame(ctx, atlas, *index as usize)?;
+                        self.logo.set_rect(
+                            ctx,
+                            self.layout.logo.x,
+                            self.layout.logo.y,
+                            width,
+                            height,
+                        )?;
+                        self.logo.set_frame(ctx, atlas, *index as usize)?;
+                    }
                 }
             }
         }
 
-        if let Some(atlas) = &self.gf_atlas {
-            if let Some(frame) = atlas.get_frame(0) {
-                let height = 0.95;
-                let aspect = frame.width as f32 / frame.height.max(1) as f32;
-                self.gf
-                    .set_rect(ctx, -0.62, -0.28, height * aspect, height)?;
-                self.gf.set_frame(ctx, atlas, self.gf_frames[0] as usize)?;
+        if self.layout.gf.visible {
+            if let Some(atlas) = &self.gf_atlas {
+                if let Some(frame) = atlas.get_frame(0) {
+                    let aspect = frame.width as f32 / frame.height.max(1) as f32;
+                    let height = if self.layout.gf.height > 0.0 {
+                        self.layout.gf.height
+                    } else {
+                        1.05
+                    };
+                    let width = if self.layout.gf.width > 0.0 {
+                        self.layout.gf.width
+                    } else {
+                        height * aspect
+                    };
+
+                    self.gf
+                        .set_rect(ctx, self.layout.gf.x, self.layout.gf.y, width, height)?;
+                    self.gf.set_frame(ctx, atlas, self.gf_frames[0] as usize)?;
+                }
             }
         }
 
-        if let Some(atlas) = &self.text_atlas {
-            if let Some(frame) = atlas.get_frame(0) {
-                let width = 1.45;
-                let height = width * frame.height as f32 / frame.width.max(1) as f32;
+        if self.layout.mobile_text.visible {
+            if let Some(atlas) = &self.text_atlas {
+                if let Some(frame) = atlas.get_frame(0) {
+                    let width = if self.layout.mobile_text.width > 0.0 {
+                        self.layout.mobile_text.width
+                    } else {
+                        1.45
+                    };
+                    let height = if self.layout.mobile_text.height > 0.0 {
+                        self.layout.mobile_text.height
+                    } else {
+                        width * frame.height as f32 / frame.width.max(1) as f32
+                    };
 
-                self.mobile_text.set_rect(ctx, 0.0, -0.72, width, height)?;
-
-                self.mobile_text.set_json_frame(ctx, atlas, 0)?;
+                    self.mobile_text.set_rect(
+                        ctx,
+                        self.layout.mobile_text.x,
+                        self.layout.mobile_text.y,
+                        width,
+                        height,
+                    )?;
+                    self.mobile_text.set_json_frame(ctx, atlas, 0)?;
+                }
             }
         }
 
@@ -396,15 +512,46 @@ impl TitleScreen {
             return;
         }
 
-        self.background.draw(ctx);
-        self.logo.draw(ctx);
-        self.gf.draw(ctx);
-        self.mobile_text.draw(ctx);
+        if self.layout.background.visible {
+            self.background.draw(ctx);
+        }
+        if self.layout.logo.visible {
+            self.logo.draw(ctx);
+        }
+        if self.layout.gf.visible {
+            self.gf.draw(ctx);
+        }
+        if self.layout.mobile_text.visible {
+            self.mobile_text.draw(ctx);
+        }
 
         if self.intro_timer < 3.5 {
             if let Some((first, second)) = self.intro_pair.clone() {
-                let _ = self.draw_intro_line(ctx, &first, 0.12, 0.008);
-                let _ = self.draw_intro_line(ctx, &second, -0.08, 0.008);
+                let first_result = self.draw_intro_line(ctx, &first, 0.12, 0.008);
+                let second_result = self.draw_intro_line(ctx, &second, -0.08, 0.008);
+
+                if self.intro_timer < 0.05 {
+                    let debug = format!(
+                        "SNOWY FONT DEBUG\\nFrase 1: {}\\nFrase 2: {}\\nGlifos cargados: {}\\nAltura de fuente: {}\\nResultado frase 1: {:?}\\nResultado frase 2: {:?}\\n",
+                        first,
+                        second,
+                        self.font_glyphs.len(),
+                        self.font_line_height,
+                        first_result,
+                        second_result
+                    );
+
+                    let dir = std::path::Path::new("/storage/emulated/0/SnowyEngine/Logs");
+                    let _ = std::fs::create_dir_all(dir);
+                    let _ = std::fs::write(dir.join("font-debug.txt"), debug);
+                }
+            } else if self.intro_timer < 0.05 {
+                let dir = std::path::Path::new("/storage/emulated/0/SnowyEngine/Logs");
+                let _ = std::fs::create_dir_all(dir);
+                let _ = std::fs::write(
+                    dir.join("font-debug.txt"),
+                    "SNOWY FONT DEBUG: No se encontro un par de frases",
+                );
             }
         }
     }

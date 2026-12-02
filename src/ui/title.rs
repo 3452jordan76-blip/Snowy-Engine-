@@ -34,23 +34,123 @@ struct BitmapGlyph {
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
-#[serde(default)]
+#[serde(default, rename_all = "camelCase")]
 struct ElementLayout {
     visible: bool,
-    x: f32,
-    y: f32,
+    x: Option<f32>,
+    y: Option<f32>,
     width: f32,
     height: f32,
+    scale_x: f32,
+    scale_y: f32,
+    alpha: f32,
+    antialiasing: bool,
 }
 
 impl Default for ElementLayout {
     fn default() -> Self {
         Self {
             visible: true,
-            x: 0.0,
-            y: 0.0,
+            x: None,
+            y: None,
             width: 0.0,
             height: 0.0,
+            scale_x: 1.0,
+            scale_y: 1.0,
+            alpha: 1.0,
+            antialiasing: true,
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+struct PsychTitleData {
+    titlex: f32,
+    titley: f32,
+    startx: f32,
+    starty: f32,
+    gfx: f32,
+    gfy: f32,
+    #[serde(rename = "backgroundSprite")]
+    background_sprite: String,
+    bpm: f32,
+    animation: String,
+    dance_left: Vec<i32>,
+    dance_right: Vec<i32>,
+    idle: bool,
+    snowy: SnowyTitleData,
+}
+
+impl Default for PsychTitleData {
+    fn default() -> Self {
+        Self {
+            titlex: -150.0,
+            titley: -100.0,
+            startx: 100.0,
+            starty: 576.0,
+            gfx: 512.0,
+            gfy: 40.0,
+            background_sprite: String::new(),
+            bpm: 102.0,
+            animation: "gfDance".into(),
+            dance_left: (15..30).collect(),
+            dance_right: vec![30, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+            idle: false,
+            snowy: SnowyTitleData::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+struct SnowyTitleData {
+    resolution: ResolutionLayout,
+    background: ElementLayout,
+    logo: ElementLayout,
+    gf: ElementLayout,
+    mobile_text: ElementLayout,
+}
+
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(default)]
+struct ResolutionLayout {
+    width: f32,
+    height: f32,
+}
+
+impl Default for ResolutionLayout {
+    fn default() -> Self {
+        Self {
+            width: 1280.0,
+            height: 720.0,
+        }
+    }
+}
+
+impl Default for SnowyTitleData {
+    fn default() -> Self {
+        Self {
+            resolution: ResolutionLayout::default(),
+            background: ElementLayout {
+                visible: false,
+                ..Default::default()
+            },
+            logo: ElementLayout {
+                visible: true,
+                height: 187.0,
+                ..Default::default()
+            },
+            gf: ElementLayout {
+                visible: true,
+                height: 324.0,
+                ..Default::default()
+            },
+            mobile_text: ElementLayout {
+                visible: true,
+                width: 928.0,
+                ..Default::default()
+            },
         }
     }
 }
@@ -72,20 +172,20 @@ impl Default for TitleLayout {
                 ..Default::default()
             },
             logo: ElementLayout {
-                x: 144.0,
-                y: 22.0,
+                x: Some(144.0),
+                y: Some(22.0),
                 height: 187.0,
                 ..Default::default()
             },
             gf: ElementLayout {
-                x: 783.0,
-                y: 270.0,
+                x: Some(783.0),
+                y: Some(270.0),
                 height: 324.0,
                 ..Default::default()
             },
             mobile_text: ElementLayout {
-                x: 176.0,
-                y: 594.0,
+                x: Some(176.0),
+                y: Some(594.0),
                 width: 928.0,
                 ..Default::default()
             },
@@ -112,6 +212,12 @@ pub struct TitleScreen {
     gf_frames: Vec<i32>,
     gf_frame_position: usize,
     gf_timer: f32,
+    gf_dance_left: Vec<usize>,
+    gf_dance_right: Vec<usize>,
+    gf_bpm: f32,
+    gf_beat_timer: f32,
+    gf_dance_right_active: bool,
+    gf_idle: bool,
 
     logo_atlas: Option<SparrowAtlas>,
     text_atlas: Option<JsonAtlas>,
@@ -120,6 +226,7 @@ pub struct TitleScreen {
     logo_timer: f32,
 
     layout: TitleLayout,
+    psych: PsychTitleData,
     state: TitleLoadState,
 }
 
@@ -176,13 +283,32 @@ impl TitleScreen {
         pipeline.request(&query, &catalog, manager)?;
 
         let layout_path = engine_root.join("Assets/Snowy/UI/title.json");
-        let layout = match std::fs::read_to_string(&layout_path) {
-            Ok(contents) => serde_json::from_str::<TitleLayout>(&contents)
+        let psych = match std::fs::read_to_string(&layout_path) {
+            Ok(contents) => serde_json::from_str::<PsychTitleData>(&contents)
                 .map_err(|error| format!("Error en title.json: {error}"))?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => TitleLayout::default(),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => PsychTitleData::default(),
             Err(error) => {
                 return Err(format!("No se pudo leer title.json: {error}"));
             }
+        };
+
+        let mut logo = psych.snowy.logo.clone();
+        logo.x = logo.x.or(Some(psych.titlex));
+        logo.y = logo.y.or(Some(psych.titley));
+
+        let mut gf = psych.snowy.gf.clone();
+        gf.x = gf.x.or(Some(psych.gfx));
+        gf.y = gf.y.or(Some(psych.gfy));
+
+        let mut mobile_text = psych.snowy.mobile_text.clone();
+        mobile_text.x = mobile_text.x.or(Some(psych.startx));
+        mobile_text.y = mobile_text.y.or(Some(psych.starty));
+
+        let layout = TitleLayout {
+            background: psych.snowy.background.clone(),
+            logo,
+            gf,
+            mobile_text,
         };
 
         Ok(Self {
@@ -203,12 +329,19 @@ impl TitleScreen {
             gf_frames: Vec::new(),
             gf_frame_position: 0,
             gf_timer: 0.0,
+            gf_dance_left: Vec::new(),
+            gf_dance_right: Vec::new(),
+            gf_bpm: 102.0,
+            gf_beat_timer: 0.0,
+            gf_dance_right_active: true,
+            gf_idle: false,
             logo_atlas: None,
             text_atlas: None,
             logo_frames: Vec::new(),
             logo_frame_position: 0,
             logo_timer: 0.0,
             layout,
+            psych,
             state: TitleLoadState::Loading,
         })
     }
@@ -244,18 +377,56 @@ impl TitleScreen {
         }
 
         if self.state == TitleLoadState::Ready && self.gf_frames.len() > 1 {
-            self.gf_timer += delta.max(0.0);
-            let frame_duration = 1.0 / 24.0;
-            while self.gf_timer >= frame_duration {
-                self.gf_timer -= frame_duration;
-                self.gf_frame_position = (self.gf_frame_position + 1) % self.gf_frames.len();
-                if let (Some(atlas), Some(frame)) = (
-                    self.gf_atlas.as_ref(),
-                    self.gf_frames.get(self.gf_frame_position),
-                ) {
-                    if let Err(error) = self.gf.set_frame(ctx, atlas, *frame as usize) {
-                        self.state = TitleLoadState::Failed(error);
-                        return;
+            let dt = delta.max(0.0);
+
+            if self.gf_idle {
+                self.gf_timer += dt;
+
+                while self.gf_timer >= 1.0 / 24.0 {
+                    self.gf_timer -= 1.0 / 24.0;
+                    self.gf_frame_position = (self.gf_frame_position + 1) % self.gf_frames.len();
+
+                    if let (Some(atlas), Some(frame)) = (
+                        self.gf_atlas.as_ref(),
+                        self.gf_frames.get(self.gf_frame_position),
+                    ) {
+                        if let Err(error) = self.gf.set_frame(ctx, atlas, *frame as usize) {
+                            self.state = TitleLoadState::Failed(error);
+                            return;
+                        }
+                    }
+                }
+            } else {
+                let beat_duration = 60.0 / self.gf_bpm.max(1.0);
+                self.gf_beat_timer += dt;
+
+                while self.gf_beat_timer >= beat_duration {
+                    self.gf_beat_timer -= beat_duration;
+                    self.gf_dance_right_active = !self.gf_dance_right_active;
+                    self.gf_frame_position = 0;
+                }
+
+                let sequence = if self.gf_dance_right_active {
+                    &self.gf_dance_right
+                } else {
+                    &self.gf_dance_left
+                };
+
+                if !sequence.is_empty() {
+                    let position =
+                        ((self.gf_beat_timer * 24.0).floor() as usize).min(sequence.len() - 1);
+
+                    if position != self.gf_frame_position {
+                        self.gf_frame_position = position;
+
+                        if let (Some(atlas), Some(frame)) =
+                            (self.gf_atlas.as_ref(), sequence.get(position))
+                        {
+                            if let Err(error) = self.gf.set_frame(ctx, atlas, *frame) {
+                                self.state = TitleLoadState::Failed(error);
+                                return;
+                            }
+                        }
                     }
                 }
             }
@@ -373,7 +544,8 @@ impl TitleScreen {
         let gf_xml = gf_xml.trim_start_matches('\u{feff}');
         let gf_atlas = SparrowAtlas::from_xml(gf_xml)
             .map_err(|error| format!("Error leyendo atlas de GF: {error}"))?;
-        let gf_frames = gf_atlas.frames_for_prefix("gfDance");
+        let gf_frames = gf_atlas.frames_for_prefix(&self.psych.animation);
+
         if gf_frames.is_empty() {
             return Err("El XML de GF no contiene frames gfDance".into());
         }
@@ -391,13 +563,47 @@ impl TitleScreen {
             return Err("El atlas del texto móvil no contiene frames".into());
         }
 
+        let map_indices = |indices: &[i32]| -> Vec<usize> {
+            indices
+                .iter()
+                .filter_map(|index| {
+                    usize::try_from(*index)
+                        .ok()
+                        .and_then(|position| gf_frames.get(position))
+                        .map(|frame| *frame as usize)
+                })
+                .collect()
+        };
+
+        self.gf_dance_left = map_indices(&self.psych.dance_left);
+        self.gf_dance_right = map_indices(&self.psych.dance_right);
+        self.gf_bpm = if self.psych.bpm.is_finite() && self.psych.bpm > 0.0 {
+            self.psych.bpm
+        } else {
+            102.0
+        };
+        self.gf_idle = self.psych.idle;
+        self.gf_dance_right_active = true;
+
+        if !self.gf_idle && (self.gf_dance_left.is_empty() || self.gf_dance_right.is_empty()) {
+            return Err("dance_left o dance_right no contienen índices válidos".into());
+        }
+
         self.logo_atlas = Some(logo_atlas);
         self.gf_atlas = Some(gf_atlas);
         self.gf_frames = gf_frames;
         self.gf_frame_position = 0;
         self.gf_timer = 0.0;
-        if let (Some(atlas), Some(frame)) = (self.gf_atlas.as_ref(), self.gf_frames.first()) {
-            self.gf.set_frame(ctx, atlas, *frame as usize)?;
+        self.gf_beat_timer = 0.0;
+
+        let first_frame = if self.gf_idle {
+            self.gf_frames.first().copied().map(|frame| frame as usize)
+        } else {
+            self.gf_dance_right.first().copied()
+        };
+
+        if let (Some(atlas), Some(frame)) = (self.gf_atlas.as_ref(), first_frame) {
+            self.gf.set_frame(ctx, atlas, frame)?;
         }
         self.text_atlas = Some(text_atlas);
         self.logo_frames = logo_frames;
@@ -449,7 +655,12 @@ impl TitleScreen {
                         };
 
                         let rect = resolution
-                            .to_ndc_rect(self.layout.logo.x, self.layout.logo.y, width, height)
+                            .to_ndc_rect(
+                                self.layout.logo.x.unwrap_or(0.0),
+                                self.layout.logo.y.unwrap_or(0.0),
+                                width,
+                                height,
+                            )
                             .ok_or("Rectángulo virtual del logo inválido")?;
 
                         self.logo
@@ -476,7 +687,12 @@ impl TitleScreen {
                     };
 
                     let rect = resolution
-                        .to_ndc_rect(self.layout.gf.x, self.layout.gf.y, width, height)
+                        .to_ndc_rect(
+                            self.layout.gf.x.unwrap_or(0.0),
+                            self.layout.gf.y.unwrap_or(0.0),
+                            width,
+                            height,
+                        )
                         .ok_or("Rectángulo virtual de GF inválido")?;
 
                     self.gf.set_rect(ctx, rect[0], rect[1], rect[2], rect[3])?;
@@ -501,8 +717,8 @@ impl TitleScreen {
 
                     let rect = resolution
                         .to_ndc_rect(
-                            self.layout.mobile_text.x,
-                            self.layout.mobile_text.y,
+                            self.layout.mobile_text.x.unwrap_or(0.0),
+                            self.layout.mobile_text.y.unwrap_or(0.0),
                             width,
                             height,
                         )

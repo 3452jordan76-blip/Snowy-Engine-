@@ -6,7 +6,10 @@ use std::{
 
 use miniquad::RenderingBackend;
 
-use crate::graphics::{atlas::SparrowAtlas, json_atlas::JsonAtlas, renderer::SpriteRenderer};
+use crate::graphics::{
+    atlas::SparrowAtlas, json_atlas::JsonAtlas, renderer::SpriteRenderer,
+    virtual_resolution::VirtualResolution,
+};
 use crate::resources::{
     ResourceCatalog, ResourceEntry, ResourceType, handoff::AssetHandoff, manager::ResourceManager,
     pipeline::ResourcePipeline, query::ResourceQuery, scope::ResourceScope,
@@ -69,21 +72,21 @@ impl Default for TitleLayout {
                 ..Default::default()
             },
             logo: ElementLayout {
-                x: -0.58,
-                y: 0.68,
-                height: 0.52,
+                x: 144.0,
+                y: 22.0,
+                height: 187.0,
                 ..Default::default()
             },
             gf: ElementLayout {
-                x: -0.58,
-                y: -0.20,
-                height: 0.90,
+                x: 783.0,
+                y: 270.0,
+                height: 324.0,
                 ..Default::default()
             },
             mobile_text: ElementLayout {
-                x: 0.0,
-                y: -0.72,
-                width: 1.45,
+                x: 176.0,
+                y: 594.0,
+                width: 928.0,
                 ..Default::default()
             },
         }
@@ -423,6 +426,8 @@ impl TitleScreen {
             return Ok(());
         }
 
+        let resolution = VirtualResolution::FNF;
+
         if self.layout.background.visible {
             self.background.set_rect(ctx, 0.0, 0.0, 2.0, 2.0)?;
         }
@@ -435,21 +440,20 @@ impl TitleScreen {
                         let height = if self.layout.logo.height > 0.0 {
                             self.layout.logo.height
                         } else {
-                            0.82
+                            187.0
                         };
                         let width = if self.layout.logo.width > 0.0 {
                             self.layout.logo.width
                         } else {
-                            (height * aspect).min(1.75)
+                            height * aspect
                         };
 
-                        self.logo.set_rect(
-                            ctx,
-                            self.layout.logo.x,
-                            self.layout.logo.y,
-                            width,
-                            height,
-                        )?;
+                        let rect = resolution
+                            .to_ndc_rect(self.layout.logo.x, self.layout.logo.y, width, height)
+                            .ok_or("Rectángulo virtual del logo inválido")?;
+
+                        self.logo
+                            .set_rect(ctx, rect[0], rect[1], rect[2], rect[3])?;
                         self.logo.set_frame(ctx, atlas, *index as usize)?;
                     }
                 }
@@ -463,7 +467,7 @@ impl TitleScreen {
                     let height = if self.layout.gf.height > 0.0 {
                         self.layout.gf.height
                     } else {
-                        1.05
+                        324.0
                     };
                     let width = if self.layout.gf.width > 0.0 {
                         self.layout.gf.width
@@ -471,8 +475,11 @@ impl TitleScreen {
                         height * aspect
                     };
 
-                    self.gf
-                        .set_rect(ctx, self.layout.gf.x, self.layout.gf.y, width, height)?;
+                    let rect = resolution
+                        .to_ndc_rect(self.layout.gf.x, self.layout.gf.y, width, height)
+                        .ok_or("Rectángulo virtual de GF inválido")?;
+
+                    self.gf.set_rect(ctx, rect[0], rect[1], rect[2], rect[3])?;
                     self.gf.set_frame(ctx, atlas, self.gf_frames[0] as usize)?;
                 }
             }
@@ -484,7 +491,7 @@ impl TitleScreen {
                     let width = if self.layout.mobile_text.width > 0.0 {
                         self.layout.mobile_text.width
                     } else {
-                        1.45
+                        928.0
                     };
                     let height = if self.layout.mobile_text.height > 0.0 {
                         self.layout.mobile_text.height
@@ -492,13 +499,17 @@ impl TitleScreen {
                         width * frame.height as f32 / frame.width.max(1) as f32
                     };
 
-                    self.mobile_text.set_rect(
-                        ctx,
-                        self.layout.mobile_text.x,
-                        self.layout.mobile_text.y,
-                        width,
-                        height,
-                    )?;
+                    let rect = resolution
+                        .to_ndc_rect(
+                            self.layout.mobile_text.x,
+                            self.layout.mobile_text.y,
+                            width,
+                            height,
+                        )
+                        .ok_or("Rectángulo virtual del texto inválido")?;
+
+                    self.mobile_text
+                        .set_rect(ctx, rect[0], rect[1], rect[2], rect[3])?;
                     self.mobile_text.set_json_frame(ctx, atlas, 0)?;
                 }
             }

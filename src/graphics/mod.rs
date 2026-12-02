@@ -3,6 +3,7 @@ pub mod atlas;
 pub mod image;
 pub mod json_atlas;
 pub mod renderer;
+pub mod virtual_resolution;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GraphicsState {

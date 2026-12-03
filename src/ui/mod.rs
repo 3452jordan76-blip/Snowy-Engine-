@@ -1,4 +1,5 @@
 pub mod diagnostic;
+pub mod intro;
 pub mod main_menu;
 pub mod screen;
 pub mod title;

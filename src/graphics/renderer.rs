@@ -26,9 +26,11 @@ const FRAGMENT_SHADER: &str = r#"
 precision mediump float;
 varying vec2 uv;
 uniform sampler2D tex;
+uniform float alpha;
 
 void main() {
-    gl_FragColor = texture2D(tex, uv);
+    vec4 color = texture2D(tex, uv);
+    gl_FragColor = vec4(color.rgb, color.a * alpha);
 }
 "#;
 
@@ -38,6 +40,7 @@ pub struct SpriteRenderer {
     index_buffer: BufferId,
     texture: Option<TextureId>,
     texture_size: [u32; 2],
+    alpha: f32,
     rect: [f32; 4],
 }
 
@@ -50,7 +53,9 @@ impl SpriteRenderer {
                     fragment: FRAGMENT_SHADER,
                 },
                 ShaderMeta {
-                    uniforms: UniformBlockLayout { uniforms: vec![] },
+                    uniforms: UniformBlockLayout {
+                        uniforms: vec![UniformDesc::new("alpha", UniformType::Float1)],
+                    },
                     images: vec!["tex".to_string()],
                 },
             )
@@ -98,6 +103,7 @@ impl SpriteRenderer {
             index_buffer,
             texture: None,
             texture_size: [0, 0],
+            alpha: 1.0,
             rect,
         })
     }
@@ -354,6 +360,14 @@ impl SpriteRenderer {
         Ok(())
     }
 
+    pub fn set_alpha(&mut self, alpha: f32) -> Result<(), String> {
+        if !alpha.is_finite() {
+            return Err("La opacidad no es válida".into());
+        }
+        self.alpha = alpha.clamp(0.0, 1.0);
+        Ok(())
+    }
+
     pub fn draw(&self, ctx: &mut dyn RenderingBackend) {
         let Some(texture) = self.texture else {
             return;
@@ -367,6 +381,7 @@ impl SpriteRenderer {
             images: vec![texture],
         });
 
+        ctx.apply_uniforms(UniformsSource::table(&self.alpha));
         ctx.draw(0, 6, 1);
     }
 

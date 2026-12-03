@@ -1,19 +1,33 @@
 use miniquad::*;
+use std::path::PathBuf;
 
 use ReyliEngine::core::{Engine, boot::prepare_active_mods};
 use ReyliEngine::mods::ModManager;
 use ReyliEngine::platform::engine_data_dir;
 use ReyliEngine::ui::diagnostic::Diagnostic;
+use ReyliEngine::ui::intro::{IntroLoadState, IntroScreen};
+use ReyliEngine::ui::screen::{Screen, ScreenManager};
 use ReyliEngine::ui::title::{TitleLoadState, TitleScreen};
 
 struct SnowyApp {
     graphics: Box<dyn RenderingBackend>,
     engine: Engine,
+
+    intro: Option<IntroScreen>,
     title: Option<TitleScreen>,
+    screens: ScreenManager,
+
     diagnostic: Option<Diagnostic>,
     diagnostic_message: Option<String>,
-    last_update: f64,
+
+    music_path: Option<PathBuf>,
+    music_started: bool,
+    music_attempted: bool,
+    music_failed: bool,
     music_fade_elapsed: f32,
+
+    last_update: f64,
+    intro_error_reported: bool,
     title_error_reported: bool,
 }
 
@@ -50,25 +64,30 @@ impl SnowyApp {
             .as_ref()
             .map(|root| root.join("Assets/FNF/preload/music/freakyMenu/freakyMenu.ogg"));
 
-        engine.audio.set_music_volume(0.0);
-        if let Some(path) = music_path {
-            if path.is_file() {
-                if let Err(error) = engine.audio.play_music_file(&path, true) {
-                    eprintln!("Error reproduciendo música del menú: {error}");
-                }
-            } else {
-                eprintln!("No se encontró la música: {}", path.display());
-            }
-        }
+        engine.audio.set_music_fade_volume(0.0);
 
         let mut graphics = window::new_rendering_backend();
-
         let (width, height) = window::screen_size();
 
         let mut diagnostic_message = None;
+
         if engine_root.is_none() {
             diagnostic_message = Some("ERROR: NO SE PUDO OBTENER LA CARPETA DE DATOS".to_string());
         }
+
+        let intro = engine_root.as_ref().and_then(|root| {
+            match IntroScreen::new(graphics.as_mut(), root, &mut engine.resources) {
+                Ok(intro) => {
+                    println!("Intro Screen iniciado");
+                    Some(intro)
+                }
+                Err(error) => {
+                    eprintln!("Error iniciando Intro Screen: {error}");
+                    diagnostic_message = Some(format!("ERROR INICIANDO INTRO: {error}"));
+                    None
+                }
+            }
+        });
 
         let title = engine_root.as_ref().and_then(|root| {
             match TitleScreen::new(graphics.as_mut(), root, &mut engine.resources) {
@@ -95,16 +114,29 @@ impl SnowyApp {
         let mut app = Self {
             graphics,
             engine,
+            intro,
             title,
+            screens: ScreenManager::new(),
             diagnostic,
             diagnostic_message,
-            last_update: date::now(),
+            music_path,
+            music_started: false,
+            music_attempted: false,
+            music_failed: false,
             music_fade_elapsed: 0.0,
+            last_update: date::now(),
+            intro_error_reported: false,
             title_error_reported: false,
         };
 
+        if let Some(intro) = app.intro.as_mut() {
+            if let Err(error) = intro.resize(app.graphics.as_mut(), width, height) {
+                eprintln!("Error ajustando Intro: {error}");
+                app.diagnostic_message = Some(format!("ERROR AJUSTANDO INTRO: {error}"));
+            }
+        }
+
         if let Some(title) = app.title.as_mut() {
-            let (width, height) = (width, height);
             if let Err(error) = title.resize(app.graphics.as_mut(), width, height) {
                 eprintln!("Error ajustando Title: {error}");
                 app.diagnostic_message = Some(format!("ERROR AJUSTANDO TITLE: {error}"));
@@ -122,15 +154,64 @@ impl EventHandler for SnowyApp {
         self.last_update = now;
 
         self.engine.graphics.update_frame_time(delta);
-        self.music_fade_elapsed = (self.music_fade_elapsed + delta).min(2.0);
-        self.engine
-            .audio
-            .set_music_volume(self.music_fade_elapsed / 2.0);
         self.engine.characters.update(delta);
 
-        if let Some(title) = self.title.as_mut() {
-            let (width, height) = window::screen_size();
+        let (width, height) = window::screen_size();
 
+        if let Some(intro) = self.intro.as_mut() {
+            intro.update(
+                self.graphics.as_mut(),
+                &mut self.engine.resources,
+                self.engine.audio.music_position_seconds(),
+                width,
+                height,
+            );
+
+            if !self.intro_error_reported {
+                if let IntroLoadState::Failed(error) = intro.state() {
+                    eprintln!("ERROR CARGANDO INTRO: {error}");
+                    self.diagnostic_message = Some(format!("ERROR CARGANDO INTRO: {error}"));
+                    self.intro_error_reported = true;
+                }
+            }
+
+            if !self.music_attempted && matches!(intro.state(), IntroLoadState::Ready) {
+                self.music_attempted = true;
+
+                if let Some(path) = self.music_path.as_ref() {
+                    if path.is_file() {
+                        match self.engine.audio.play_music_file(path, true) {
+                            Ok(()) => {
+                                println!("Música de intro iniciada");
+                                self.music_started = true;
+                            }
+                            Err(error) => {
+                                eprintln!("Error reproduciendo música: {error}");
+                                self.diagnostic_message = Some(format!("ERROR DE AUDIO: {error}"));
+                                self.music_failed = true;
+                            }
+                        }
+                    } else {
+                        eprintln!("No se encontró la música: {}", path.display());
+                        self.diagnostic_message = Some("NO SE ENCONTRÓ freakyMenu.ogg".to_string());
+                        self.music_failed = true;
+                    }
+                } else {
+                    eprintln!("No se pudo determinar la ruta de freakyMenu.ogg");
+                    self.music_failed = true;
+                }
+            }
+        }
+
+        if self.music_started {
+            self.music_fade_elapsed = (self.music_fade_elapsed + delta.max(0.0)).min(4.0);
+
+            self.engine
+                .audio
+                .set_music_fade_volume(self.music_fade_elapsed / 4.0);
+        }
+
+        if let Some(title) = self.title.as_mut() {
             title.update(
                 self.graphics.as_mut(),
                 &mut self.engine.resources,
@@ -147,6 +228,23 @@ impl EventHandler for SnowyApp {
                 }
             }
         }
+
+        let intro_finished = self.intro.as_ref().is_none_or(|intro| {
+            intro.is_finished() || matches!(intro.state(), IntroLoadState::Failed(_))
+        });
+
+        let title_ready = self
+            .title
+            .as_ref()
+            .is_some_and(|title| matches!(title.state(), TitleLoadState::Ready));
+
+        if self.screens.current() == Screen::Intro
+            && (intro_finished || self.music_failed)
+            && title_ready
+        {
+            println!("Intro terminada o fallida. Entrando al Title Screen.");
+            self.screens.change(Screen::Title);
+        }
     }
 
     fn draw(&mut self) {
@@ -154,20 +252,34 @@ impl EventHandler for SnowyApp {
             .begin_default_pass(PassAction::clear_color(0.0, 0.0, 0.0, 1.0));
 
         let (screen_w, screen_h) = window::screen_size();
+
         let target = 16.0 / 9.0;
         let aspect = screen_w / screen_h;
+
         let (vp_w, vp_h) = if aspect > target {
             (screen_h * target, screen_h)
         } else {
             (screen_w, screen_w / target)
         };
+
         let vp_x = (screen_w - vp_w) * 0.5;
         let vp_y = (screen_h - vp_h) * 0.5;
+
         self.graphics
             .apply_viewport(vp_x as i32, vp_y as i32, vp_w as i32, vp_h as i32);
 
-        if let Some(title) = self.title.as_mut() {
-            title.draw(self.graphics.as_mut());
+        match self.screens.current() {
+            Screen::Intro => {
+                if let Some(intro) = self.intro.as_mut() {
+                    intro.draw(self.graphics.as_mut());
+                }
+            }
+            Screen::Title => {
+                if let Some(title) = self.title.as_mut() {
+                    title.draw(self.graphics.as_mut());
+                }
+            }
+            _ => {}
         }
 
         if let (Some(diagnostic), Some(message)) =
@@ -181,6 +293,13 @@ impl EventHandler for SnowyApp {
     }
 
     fn resize_event(&mut self, width: f32, height: f32) {
+        if let Some(intro) = self.intro.as_mut() {
+            if let Err(error) = intro.resize(self.graphics.as_mut(), width, height) {
+                eprintln!("Error redimensionando Intro: {error}");
+                self.diagnostic_message = Some(format!("ERROR REDIMENSIONANDO INTRO: {error}"));
+            }
+        }
+
         if let Some(title) = self.title.as_mut() {
             if let Err(error) = title.resize(self.graphics.as_mut(), width, height) {
                 eprintln!("Error redimensionando Title: {error}");

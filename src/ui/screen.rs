@@ -1,5 +1,6 @@
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Screen {
+    Intro,
     Title,
     MainMenu,
     StoryMode,
@@ -15,7 +16,7 @@ pub struct ScreenManager {
 impl ScreenManager {
     pub fn new() -> Self {
         Self {
-            current: Screen::Title,
+            current: Screen::Intro,
         }
     }
 

@@ -1,4 +1,4 @@
-use quad_snd::{AudioContext, PlaySoundParams, Sound};
+use quad_snd::{AudioContext, PlaySoundParams, Playback, Sound};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AudioState {
@@ -61,9 +61,11 @@ pub struct AudioManager {
     pub sound_effects: AudioChannel,
     pub master_volume: f32,
     pub muted: bool,
+    music_fade_volume: f32,
 
     context: Option<AudioContext>,
     music_sound: Option<Sound>,
+    music_playback: Option<Playback>,
 }
 
 impl AudioManager {
@@ -74,8 +76,10 @@ impl AudioManager {
             sound_effects: AudioChannel::new(),
             master_volume: 1.0,
             muted: false,
+            music_fade_volume: 1.0,
             context: None,
             music_sound: None,
+            music_playback: None,
         }
     }
 
@@ -90,25 +94,34 @@ impl AudioManager {
             old_sound.delete(context);
         }
 
+        self.music_playback = None;
         let sound = Sound::load(context, &bytes);
 
-        sound.play(
+        let playback = sound.play(
             context,
             PlaySoundParams {
                 looped: looping,
                 volume: if self.muted {
                     0.0
                 } else {
-                    self.music.volume * self.master_volume
+                    self.music.volume * self.music_fade_volume * self.master_volume
                 },
             },
         );
 
         self.music.play(&path.to_string_lossy(), looping);
         self.music_sound = Some(sound);
+        self.music_playback = Some(playback);
 
         println!("Música reproduciéndose: {}", path.display());
         Ok(())
+    }
+
+    /// Posición de la reproducción actual de música, en segundos.
+    pub fn music_position_seconds(&self) -> f64 {
+        self.music_playback
+            .as_ref()
+            .map_or(0.0, Playback::position_seconds)
     }
 
     pub fn pause_music(&mut self) {
@@ -131,6 +144,7 @@ impl AudioManager {
         }
 
         self.music_sound = None;
+        self.music_playback = None;
         self.music.stop();
     }
 
@@ -146,12 +160,19 @@ impl AudioManager {
         self.update_music_volume();
     }
 
+    pub fn set_music_fade_volume(&mut self, volume: f32) {
+        if volume.is_finite() {
+            self.music_fade_volume = volume.clamp(0.0, 1.0);
+            self.update_music_volume();
+        }
+    }
+
     fn update_music_volume(&self) {
         if let (Some(context), Some(sound)) = (self.context.as_ref(), self.music_sound.as_ref()) {
             let volume = if self.muted {
                 0.0
             } else {
-                self.music.volume * self.master_volume
+                self.music.volume * self.music_fade_volume * self.master_volume
             };
 
             sound.set_volume(context, volume);

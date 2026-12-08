@@ -3,7 +3,7 @@ use std::path::PathBuf;
 
 use ReyliEngine::core::{Engine, boot::prepare_active_mods};
 use ReyliEngine::mods::ModManager;
-use ReyliEngine::platform::engine_data_dir;
+use ReyliEngine::platform::{engine_data_dir, storage_permission_granted};
 use ReyliEngine::ui::diagnostic::Diagnostic;
 use ReyliEngine::ui::intro::{IntroLoadState, IntroScreen};
 use ReyliEngine::ui::screen::{Screen, ScreenManager};
@@ -29,6 +29,7 @@ struct SnowyApp {
     last_update: f64,
     intro_error_reported: bool,
     title_error_reported: bool,
+    storage_initialized: bool,
 }
 
 impl SnowyApp {
@@ -127,6 +128,7 @@ impl SnowyApp {
             last_update: date::now(),
             intro_error_reported: false,
             title_error_reported: false,
+            storage_initialized: engine_root.is_some(),
         };
 
         if let Some(intro) = app.intro.as_mut() {
@@ -145,10 +147,90 @@ impl SnowyApp {
 
         app
     }
+
+    fn initialize_storage(&mut self) {
+        if self.storage_initialized {
+            return;
+        }
+
+        let root = match engine_data_dir() {
+            Ok(root) => root,
+            Err(error) => {
+                eprintln!("Error inicializando almacenamiento: {error}");
+                self.diagnostic_message = Some(format!("ERROR DE ALMACENAMIENTO: {error}"));
+                return;
+            }
+        };
+
+        println!("Carpeta de datos: {}", root.display());
+
+        let mut mod_manager = ModManager::new();
+
+        match prepare_active_mods(&root.to_string_lossy(), &mut mod_manager, &mut self.engine) {
+            Ok(mods) => {
+                println!("Mods preparados: {}", mods.len());
+                println!("Personajes: {}", self.engine.characters.count());
+            }
+            Err(error) => {
+                eprintln!("Error preparando mods: {error}");
+            }
+        }
+
+        self.music_path = Some(root.join("Assets/FNF/preload/music/freakyMenu/freakyMenu.ogg"));
+
+        let (width, height) = window::screen_size();
+
+        match IntroScreen::new(self.graphics.as_mut(), &root, &mut self.engine.resources) {
+            Ok(mut intro) => {
+                println!("Intro Screen iniciado");
+                if let Err(error) = intro.resize(self.graphics.as_mut(), width, height) {
+                    eprintln!("Error ajustando Intro: {error}");
+                }
+                self.intro = Some(intro);
+            }
+            Err(error) => {
+                eprintln!("Error iniciando Intro Screen: {error}");
+                self.diagnostic_message = Some(format!("ERROR INICIANDO INTRO: {error}"));
+            }
+        }
+
+        match TitleScreen::new(self.graphics.as_mut(), &root, &mut self.engine.resources) {
+            Ok(mut title) => {
+                println!("Title Screen iniciado");
+                if let Err(error) = title.resize(self.graphics.as_mut(), width, height) {
+                    eprintln!("Error ajustando Title: {error}");
+                }
+                self.title = Some(title);
+            }
+            Err(error) => {
+                eprintln!("Error iniciando Title Screen: {error}");
+                self.diagnostic_message = Some(format!("ERROR INICIANDO TITLE: {error}"));
+            }
+        }
+
+        self.storage_initialized = true;
+        if self.diagnostic_message.as_deref().is_some_and(|message| {
+            message.starts_with("ERROR DE ALMACENAMIENTO")
+                || message == "ERROR: NO SE PUDO OBTENER LA CARPETA DE DATOS"
+        }) {
+            self.diagnostic_message = None;
+        }
+    }
 }
 
 impl EventHandler for SnowyApp {
     fn update(&mut self) {
+        if !self.storage_initialized {
+            match storage_permission_granted() {
+                Ok(true) => self.initialize_storage(),
+                Ok(false) => {}
+                Err(error) => {
+                    if self.diagnostic_message.is_none() {
+                        self.diagnostic_message = Some(format!("ERROR DE ALMACENAMIENTO: {error}"));
+                    }
+                }
+            }
+        }
         let now = date::now();
         let delta = (now - self.last_update) as f32;
         self.last_update = now;

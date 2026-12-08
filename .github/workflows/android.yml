@@ -59,6 +59,21 @@ jobs:
           find target/android-artifacts -name "*.apk" -type f
           test -n "$(find target/android-artifacts -name '*.apk' -type f -print -quit)"
 
+      - name: Verificar paquete y permisos del APK
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          APK=$(find target/android-artifacts -name "*.apk" -type f -print -quit)
+          AAPT="$ANDROID_HOME/build-tools/35.0.0/aapt"
+
+          echo "Verificando: $APK"
+          "$AAPT" dump badging "$APK" > /tmp/snowy-badging.txt
+          "$AAPT" dump permissions "$APK" > /tmp/snowy-permissions.txt
+
+          grep -F "package: name='com.reyli.snowyengine'" /tmp/snowy-badging.txt
+          grep -F "android.permission.MANAGE_EXTERNAL_STORAGE" /tmp/snowy-permissions.txt
+
+          echo "APK: paquete y permiso verificados correctamente"
+
       - name: Guardar APK
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4

@@ -39,6 +39,8 @@ impl SnowyApp {
 
         let mut mod_manager = ModManager::new();
 
+        let mut storage_error = None;
+
         let engine_root = match engine_data_dir() {
             Ok(root) => {
                 println!("Carpeta de datos: {}", root.display());
@@ -57,6 +59,7 @@ impl SnowyApp {
             }
             Err(error) => {
                 eprintln!("Error obteniendo carpeta de datos: {error}");
+                storage_error = Some(error);
                 None
             }
         };
@@ -70,11 +73,7 @@ impl SnowyApp {
         let mut graphics = window::new_rendering_backend();
         let (width, height) = window::screen_size();
 
-        let mut diagnostic_message = None;
-
-        if engine_root.is_none() {
-            diagnostic_message = Some("ERROR: NO SE PUDO OBTENER LA CARPETA DE DATOS".to_string());
-        }
+        let mut diagnostic_message = storage_error.map(|error| format!("ERROR DE ALMACENAMIENTO: {error}"));
 
         let intro = engine_root.as_ref().and_then(|root| {
             match IntroScreen::new(graphics.as_mut(), root, &mut engine.resources) {
@@ -219,6 +218,13 @@ impl SnowyApp {
 }
 
 impl EventHandler for SnowyApp {
+    fn window_restored_event(&mut self) {
+        println!("Snowy Engine reanudado desde Android");
+        if !self.storage_initialized {
+            self.initialize_storage();
+        }
+    }
+
     fn update(&mut self) {
         if !self.storage_initialized {
             match storage_permission_granted() {

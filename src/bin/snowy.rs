@@ -4,6 +4,7 @@ use ReyliEngine::input::{InputButton, InputDevice};
 
 use ReyliEngine::core::{boot::prepare_active_mods, Engine};
 use ReyliEngine::mods::ModManager;
+use ReyliEngine::perf::{append_line, PerfMonitor};
 use ReyliEngine::platform::{engine_data_dir, storage_permission_granted};
 use ReyliEngine::ui::diagnostic::Diagnostic;
 use ReyliEngine::ui::intro::{IntroLoadState, IntroScreen};
@@ -31,6 +32,9 @@ struct SnowyApp {
     intro_error_reported: bool,
     title_error_reported: bool,
     storage_initialized: bool,
+
+    perf: PerfMonitor,
+    perf_log_path: Option<PathBuf>,
 }
 
 impl SnowyApp {
@@ -130,6 +134,10 @@ impl SnowyApp {
             intro_error_reported: false,
             title_error_reported: false,
             storage_initialized: engine_root.is_some(),
+            perf: PerfMonitor::new(5.0, 33.0),
+            perf_log_path: engine_root
+                .as_ref()
+                .map(|root| root.join("Logs").join("perf.log")),
         };
 
         if let Some(intro) = app.intro.as_mut() {
@@ -164,6 +172,7 @@ impl SnowyApp {
         };
 
         println!("Carpeta de datos: {}", root.display());
+        self.perf_log_path = Some(root.join("Logs").join("perf.log"));
 
         let mut mod_manager = ModManager::new();
 
@@ -240,6 +249,17 @@ impl EventHandler for SnowyApp {
             }
         }
         let now = date::now();
+
+        if let Some(report) = self.perf.frame(now) {
+            let line = format!("t={now:.0} {}", report.to_line());
+            println!("[perf] {line}");
+            if let Some(path) = self.perf_log_path.as_ref() {
+                if let Err(error) = append_line(path, &line) {
+                    eprintln!("No se pudo escribir perf.log: {error}");
+                }
+            }
+        }
+
         let delta = (now - self.last_update) as f32;
         self.last_update = now;
 

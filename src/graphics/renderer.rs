@@ -218,7 +218,6 @@ impl SpriteRenderer {
             .x
             .checked_add(frame.width)
             .ok_or_else(|| "Coordenada horizontal inválida".to_string())?;
-
         let bottom = frame
             .y
             .checked_add(frame.height)
@@ -231,13 +230,29 @@ impl SpriteRenderer {
             return Err("El frame supera los límites de la imagen".to_string());
         }
 
+        let logical_width = frame.frame_width.unwrap_or(frame.width);
+        let logical_height = frame.frame_height.unwrap_or(frame.height);
+
+        if logical_width == 0 || logical_height == 0 {
+            return Err("El tamaño lógico del frame no es válido".to_string());
+        }
+
+        let visible_rect = sparrow_visible_rect(
+            self.rect,
+            frame.frame_x.unwrap_or(0),
+            frame.frame_y.unwrap_or(0),
+            frame.width,
+            frame.height,
+            logical_width,
+            logical_height,
+        );
+
         let u0 = frame.x as f32 / texture_width as f32;
         let v0 = frame.y as f32 / texture_height as f32;
         let u1 = right as f32 / texture_width as f32;
         let v1 = bottom as f32 / texture_height as f32;
 
-        let mut vertices = Self::vertices(self.rect);
-
+        let mut vertices = Self::vertices(visible_rect);
         vertices[0].uv = [u0, v1];
         vertices[1].uv = [u1, v1];
         vertices[2].uv = [u1, v0];
@@ -395,5 +410,57 @@ impl SpriteRenderer {
 
     pub fn has_texture(&self) -> bool {
         self.texture.is_some()
+    }
+}
+
+fn sparrow_visible_rect(
+    base: [f32; 4],
+    frame_x: i32,
+    frame_y: i32,
+    frame_width: u32,
+    frame_height: u32,
+    logical_width: u32,
+    logical_height: u32,
+) -> [f32; 4] {
+    let [base_x, base_y, base_width, base_height] = base;
+
+    let scale_x = base_width / logical_width as f32;
+    let scale_y = base_height / logical_height as f32;
+
+    let visible_width = frame_width as f32 * scale_x;
+    let visible_height = frame_height as f32 * scale_y;
+
+    let visible_x =
+        base_x - base_width * 0.5 + (frame_x as f32 + frame_width as f32 * 0.5) * scale_x;
+
+    let visible_y =
+        base_y + base_height * 0.5 - (frame_y as f32 + frame_height as f32 * 0.5) * scale_y;
+
+    [visible_x, visible_y, visible_width, visible_height]
+}
+
+#[cfg(test)]
+mod sparrow_frame_tests {
+    use super::sparrow_visible_rect;
+
+    #[test]
+    fn conserva_rectangulo_de_frame_normal() {
+        let rect = sparrow_visible_rect([10.0, 20.0, 200.0, 100.0], 0, 0, 100, 50, 100, 50);
+
+        assert_eq!(rect, [10.0, 20.0, 200.0, 100.0]);
+    }
+
+    #[test]
+    fn aplica_offsets_negativos_de_sparrow() {
+        let rect = sparrow_visible_rect([0.0, 0.0, 200.0, 100.0], -10, -5, 80, 40, 100, 50);
+
+        assert_eq!(rect, [-40.0, 20.0, 160.0, 80.0]);
+    }
+
+    #[test]
+    fn aplica_offsets_positivos_de_sparrow() {
+        let rect = sparrow_visible_rect([0.0, 0.0, 200.0, 100.0], 10, 5, 80, 40, 100, 50);
+
+        assert_eq!(rect, [0.0, 0.0, 160.0, 80.0]);
     }
 }

@@ -4,6 +4,7 @@ pub mod gameplay;
 pub mod graphics;
 pub mod input;
 pub mod mods;
+pub mod perf;
 pub mod platform;
 pub mod resources;
 pub mod scripting;

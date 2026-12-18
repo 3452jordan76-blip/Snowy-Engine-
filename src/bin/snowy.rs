@@ -1,7 +1,8 @@
 use miniquad::*;
 use std::path::PathBuf;
+use ReyliEngine::input::{InputButton, InputDevice};
 
-use ReyliEngine::core::{Engine, boot::prepare_active_mods};
+use ReyliEngine::core::{boot::prepare_active_mods, Engine};
 use ReyliEngine::mods::ModManager;
 use ReyliEngine::platform::{engine_data_dir, storage_permission_granted};
 use ReyliEngine::ui::diagnostic::Diagnostic;
@@ -66,14 +67,15 @@ impl SnowyApp {
 
         let music_path = engine_root
             .as_ref()
-            .map(|root| root.join("Assets/FNF/preload/music/freakyMenu/freakyMenu.ogg"));
+            .map(|root| root.join("Assets/PsychEngine/shared/music/freakyMenu.ogg"));
 
         engine.audio.set_music_fade_volume(0.0);
 
         let mut graphics = window::new_rendering_backend();
         let (width, height) = window::screen_size();
 
-        let mut diagnostic_message = storage_error.map(|error| format!("ERROR DE ALMACENAMIENTO: {error}"));
+        let mut diagnostic_message =
+            storage_error.map(|error| format!("ERROR DE ALMACENAMIENTO: {error}"));
 
         let intro = engine_root.as_ref().and_then(|root| {
             match IntroScreen::new(graphics.as_mut(), root, &mut engine.resources) {
@@ -175,7 +177,7 @@ impl SnowyApp {
             }
         }
 
-        self.music_path = Some(root.join("Assets/FNF/preload/music/freakyMenu/freakyMenu.ogg"));
+        self.music_path = Some(root.join("Assets/PsychEngine/shared/music/freakyMenu.ogg"));
 
         let (width, height) = window::screen_size();
 
@@ -333,6 +335,7 @@ impl EventHandler for SnowyApp {
             println!("Intro terminada o fallida. Entrando al Title Screen.");
             self.screens.change(Screen::Title);
         }
+        self.engine.input.update_frame();
     }
 
     fn draw(&mut self) {
@@ -378,6 +381,38 @@ impl EventHandler for SnowyApp {
 
         self.graphics.end_render_pass();
         self.graphics.commit_frame();
+    }
+
+    fn key_down_event(&mut self, keycode: KeyCode, _mods: KeyMods, repeat: bool) {
+        if keycode == KeyCode::Enter && !repeat {
+            self.engine
+                .input
+                .press_button(InputDevice::Keyboard, InputButton::Enter);
+        }
+    }
+
+    fn key_up_event(&mut self, keycode: KeyCode, _mods: KeyMods) {
+        if keycode == KeyCode::Enter {
+            self.engine
+                .input
+                .release_button(InputDevice::Keyboard, InputButton::Enter);
+        }
+    }
+
+    fn touch_event(&mut self, phase: TouchPhase, _id: u64, _x: f32, _y: f32) {
+        match phase {
+            TouchPhase::Started => {
+                self.engine
+                    .input
+                    .press_button(InputDevice::Touch, InputButton::TouchAccept);
+            }
+            TouchPhase::Ended | TouchPhase::Cancelled => {
+                self.engine
+                    .input
+                    .release_button(InputDevice::Touch, InputButton::TouchAccept);
+            }
+            TouchPhase::Moved => {}
+        }
     }
 
     fn resize_event(&mut self, width: f32, height: f32) {

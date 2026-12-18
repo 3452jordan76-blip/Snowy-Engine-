@@ -11,8 +11,8 @@ use crate::graphics::{
     virtual_resolution::VirtualResolution,
 };
 use crate::resources::{
-    ResourceCatalog, ResourceEntry, ResourceType, handoff::AssetHandoff, manager::ResourceManager,
-    pipeline::ResourcePipeline, query::ResourceQuery, scope::ResourceScope,
+    handoff::AssetHandoff, manager::ResourceManager, pipeline::ResourcePipeline,
+    query::ResourceQuery, scope::ResourceScope, ResourceCatalog, ResourceEntry, ResourceType,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,6 +110,7 @@ struct SnowyTitleData {
     logo: ElementLayout,
     gf: ElementLayout,
     mobile_text: ElementLayout,
+    enter: ElementLayout,
 }
 
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -151,6 +152,13 @@ impl Default for SnowyTitleData {
                 width: 928.0,
                 ..Default::default()
             },
+            enter: ElementLayout {
+                visible: true,
+                x: Some(100.0),
+                y: Some(576.0),
+                height: 55.0,
+                ..Default::default()
+            },
         }
     }
 }
@@ -162,6 +170,23 @@ struct TitleLayout {
     logo: ElementLayout,
     gf: ElementLayout,
     mobile_text: ElementLayout,
+    enter: ElementLayout,
+}
+
+struct EnterAnimation {
+    idle: Vec<usize>,
+    pressed: Vec<usize>,
+    freeze: Vec<usize>,
+    state: EnterState,
+    frame_position: usize,
+    timer: f32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EnterState {
+    Idle,
+    Pressed,
+    Freeze,
 }
 
 impl Default for TitleLayout {
@@ -189,6 +214,12 @@ impl Default for TitleLayout {
                 width: 928.0,
                 ..Default::default()
             },
+            enter: ElementLayout {
+                x: Some(100.0),
+                y: Some(576.0),
+                height: 55.0,
+                ..Default::default()
+            },
         }
     }
 }
@@ -197,7 +228,7 @@ pub struct TitleScreen {
     pipeline: ResourcePipeline,
     handoff: AssetHandoff,
     scope: ResourceScope,
-    paths: [PathBuf; 10],
+    paths: [PathBuf; 12],
     font: SpriteRenderer,
     font_glyphs: HashMap<u32, BitmapGlyph>,
     font_line_height: u32,
@@ -207,6 +238,7 @@ pub struct TitleScreen {
     background: SpriteRenderer,
     logo: SpriteRenderer,
     mobile_text: SpriteRenderer,
+    enter: SpriteRenderer,
     gf: SpriteRenderer,
     gf_atlas: Option<SparrowAtlas>,
     gf_frames: Vec<i32>,
@@ -224,6 +256,8 @@ pub struct TitleScreen {
     logo_frames: Vec<i32>,
     logo_frame_position: usize,
     logo_timer: f32,
+    enter_atlas: Option<SparrowAtlas>,
+    enter_idle_frame: Option<usize>,
 
     layout: TitleLayout,
     psych: PsychTitleData,
@@ -236,19 +270,21 @@ impl TitleScreen {
         engine_root: &Path,
         manager: &mut ResourceManager,
     ) -> Result<Self, String> {
-        let images = engine_root.join("Assets/FNF/preload/images");
+        let images = engine_root.join("Assets/PsychEngine/shared/images");
 
         let paths = [
             images.join("menuBG.png"),
             images.join("logoBumpin.png"),
             images.join("logoBumpin.xml"),
-            images.join("title-screen-text-mobile/spritemap1.png"),
-            images.join("title-screen-text-mobile/spritemap1.json"),
+            engine_root.join("Assets/FNF/preload/images/title-screen-text-mobile/spritemap1.png"),
+            engine_root.join("Assets/FNF/preload/images/title-screen-text-mobile/spritemap1.json"),
             images.join("gfDanceTitle.png"),
             images.join("gfDanceTitle.xml"),
             engine_root.join("Assets/FNF/fonts/vcr-bmp.png"),
             engine_root.join("Assets/FNF/fonts/vcr-bmp.fnt"),
-            engine_root.join("Assets/FNF/preload/data/introText.txt"),
+            engine_root.join("Assets/PsychEngine/shared/data/introText.txt"),
+            images.join("titleEnter.png"),
+            images.join("titleEnter.xml"),
         ];
 
         let mut catalog = ResourceCatalog::new();
@@ -309,6 +345,15 @@ impl TitleScreen {
             logo,
             gf,
             mobile_text,
+            enter: {
+                let mut enter = psych.snowy.enter.clone();
+                enter.x = enter.x.or(Some(psych.startx));
+                enter.y = enter.y.or(Some(psych.starty));
+                if enter.height <= 0.0 {
+                    enter.height = 55.0;
+                }
+                enter
+            },
         };
 
         Ok(Self {
@@ -319,6 +364,7 @@ impl TitleScreen {
             background: SpriteRenderer::new(ctx)?,
             logo: SpriteRenderer::new(ctx)?,
             mobile_text: SpriteRenderer::new(ctx)?,
+            enter: SpriteRenderer::new(ctx)?,
             gf: SpriteRenderer::new(ctx)?,
             font: SpriteRenderer::new(ctx)?,
             font_glyphs: HashMap::new(),
@@ -340,6 +386,8 @@ impl TitleScreen {
             logo_frames: Vec::new(),
             logo_frame_position: 0,
             logo_timer: 0.0,
+            enter_atlas: None,
+            enter_idle_frame: None,
             layout,
             psych,
             state: TitleLoadState::Loading,
@@ -400,10 +448,13 @@ impl TitleScreen {
                 let beat_duration = 60.0 / self.gf_bpm.max(1.0);
                 self.gf_beat_timer += dt;
 
+                let mut sequence_changed = false;
+
                 while self.gf_beat_timer >= beat_duration {
                     self.gf_beat_timer -= beat_duration;
                     self.gf_dance_right_active = !self.gf_dance_right_active;
                     self.gf_frame_position = 0;
+                    sequence_changed = true;
                 }
 
                 let sequence = if self.gf_dance_right_active {
@@ -416,7 +467,7 @@ impl TitleScreen {
                     let position =
                         ((self.gf_beat_timer * 24.0).floor() as usize).min(sequence.len() - 1);
 
-                    if position != self.gf_frame_position {
+                    if sequence_changed || position != self.gf_frame_position {
                         self.gf_frame_position = position;
 
                         if let (Some(atlas), Some(frame)) =
@@ -511,11 +562,22 @@ impl TitleScreen {
             .ok_or("Falta introText.txt")?
             .to_vec();
 
+        let enter_bytes = manager
+            .get(&self.paths[10])
+            .ok_or("Falta titleEnter.png")?
+            .to_vec();
+
+        let enter_xml = manager
+            .get(&self.paths[11])
+            .ok_or("Falta titleEnter.xml")?
+            .to_vec();
+
         self.background.load_png_bytes(ctx, &background_bytes)?;
         self.logo.load_png_bytes(ctx, &logo_bytes)?;
         self.mobile_text.load_png_bytes(ctx, &text_bytes)?;
         self.gf.load_png_bytes(ctx, &gf_bytes)?;
         self.font.load_png_bytes(ctx, &font_bytes)?;
+        self.enter.load_png_bytes(ctx, &enter_bytes)?;
 
         let font_xml = std::str::from_utf8(&font_xml)
             .map_err(|error| format!("Fuente bitmap inválida: {error}"))?;
@@ -545,6 +607,16 @@ impl TitleScreen {
         let gf_atlas = SparrowAtlas::from_xml(gf_xml)
             .map_err(|error| format!("Error leyendo atlas de GF: {error}"))?;
         let gf_frames = gf_atlas.frames_for_prefix(&self.psych.animation);
+
+        let enter_xml = std::str::from_utf8(&enter_xml)
+            .map_err(|error| format!("XML de titleEnter inválido: {error}"))?;
+        let enter_atlas = SparrowAtlas::from_xml(enter_xml)
+            .map_err(|error| format!("Error leyendo atlas titleEnter: {error}"))?;
+        let enter_idle_frame = enter_atlas
+            .frames_for_prefix("ENTER IDLE")
+            .first()
+            .and_then(|frame| usize::try_from(*frame).ok())
+            .ok_or("El atlas titleEnter no contiene ENTER IDLE")?;
 
         if gf_frames.is_empty() {
             return Err("El XML de GF no contiene frames gfDance".into());
@@ -590,6 +662,8 @@ impl TitleScreen {
         }
 
         self.logo_atlas = Some(logo_atlas);
+        self.enter_atlas = Some(enter_atlas);
+        self.enter_idle_frame = Some(enter_idle_frame);
         self.gf_atlas = Some(gf_atlas);
         self.gf_frames = gf_frames;
         self.gf_frame_position = 0;
@@ -607,6 +681,9 @@ impl TitleScreen {
         }
         self.text_atlas = Some(text_atlas);
         self.logo_frames = logo_frames;
+        if let Some(atlas) = self.enter_atlas.as_ref() {
+            self.enter.set_frame(ctx, atlas, enter_idle_frame)?;
+        }
 
         self.resize(ctx, screen_width, screen_height)?;
 
@@ -642,7 +719,9 @@ impl TitleScreen {
             if let Some(atlas) = &self.logo_atlas {
                 if let Some(index) = self.logo_frames.first() {
                     if let Some(frame) = atlas.get_frame(*index as usize) {
-                        let aspect = frame.width as f32 / frame.height.max(1) as f32;
+                        let logical_width = frame.frame_width.unwrap_or(frame.width);
+                        let logical_height = frame.frame_height.unwrap_or(frame.height);
+                        let aspect = logical_width as f32 / logical_height.max(1) as f32;
                         let height = if self.layout.logo.height > 0.0 {
                             self.layout.logo.height
                         } else {
@@ -673,30 +752,42 @@ impl TitleScreen {
 
         if self.layout.gf.visible {
             if let Some(atlas) = &self.gf_atlas {
-                if let Some(frame) = atlas.get_frame(0) {
-                    let aspect = frame.width as f32 / frame.height.max(1) as f32;
-                    let height = if self.layout.gf.height > 0.0 {
-                        self.layout.gf.height
-                    } else {
-                        324.0
-                    };
-                    let width = if self.layout.gf.width > 0.0 {
-                        self.layout.gf.width
-                    } else {
-                        height * aspect
-                    };
+                let first_frame = if self.gf_idle {
+                    self.gf_frames
+                        .first()
+                        .and_then(|frame| usize::try_from(*frame).ok())
+                } else {
+                    self.gf_dance_right.first().copied()
+                };
 
-                    let rect = resolution
-                        .to_ndc_rect(
-                            self.layout.gf.x.unwrap_or(0.0),
-                            self.layout.gf.y.unwrap_or(0.0),
-                            width,
-                            height,
-                        )
-                        .ok_or("Rectángulo virtual de GF inválido")?;
+                if let Some(frame_index) = first_frame {
+                    if let Some(frame) = atlas.get_frame(frame_index) {
+                        let logical_width = frame.frame_width.unwrap_or(frame.width);
+                        let logical_height = frame.frame_height.unwrap_or(frame.height);
+                        let aspect = logical_width as f32 / logical_height.max(1) as f32;
+                        let height = if self.layout.gf.height > 0.0 {
+                            self.layout.gf.height
+                        } else {
+                            324.0
+                        };
+                        let width = if self.layout.gf.width > 0.0 {
+                            self.layout.gf.width
+                        } else {
+                            height * aspect
+                        };
 
-                    self.gf.set_rect(ctx, rect[0], rect[1], rect[2], rect[3])?;
-                    self.gf.set_frame(ctx, atlas, self.gf_frames[0] as usize)?;
+                        let rect = resolution
+                            .to_ndc_rect(
+                                self.layout.gf.x.unwrap_or(0.0),
+                                self.layout.gf.y.unwrap_or(0.0),
+                                width,
+                                height,
+                            )
+                            .ok_or("Rectángulo virtual de GF inválido")?;
+
+                        self.gf.set_rect(ctx, rect[0], rect[1], rect[2], rect[3])?;
+                        self.gf.set_frame(ctx, atlas, frame_index as usize)?;
+                    }
                 }
             }
         }
@@ -731,6 +822,41 @@ impl TitleScreen {
             }
         }
 
+        if self.layout.enter.visible {
+            if let (Some(atlas), Some(frame_index)) =
+                (self.enter_atlas.as_ref(), self.enter_idle_frame)
+            {
+                if let Some(frame) = atlas.get_frame(frame_index) {
+                    let logical_width = frame.frame_width.unwrap_or(frame.width);
+                    let logical_height = frame.frame_height.unwrap_or(frame.height);
+                    let aspect = logical_width as f32 / logical_height.max(1) as f32;
+                    let height = if self.layout.enter.height > 0.0 {
+                        self.layout.enter.height
+                    } else {
+                        55.0
+                    };
+                    let width = if self.layout.enter.width > 0.0 {
+                        self.layout.enter.width
+                    } else {
+                        height * aspect
+                    };
+
+                    let rect = resolution
+                        .to_ndc_rect(
+                            self.layout.enter.x.unwrap_or(100.0),
+                            self.layout.enter.y.unwrap_or(576.0),
+                            width,
+                            height,
+                        )
+                        .ok_or("Rectángulo virtual de titleEnter inválido")?;
+
+                    self.enter
+                        .set_rect(ctx, rect[0], rect[1], rect[2], rect[3])?;
+                    self.enter.set_frame(ctx, atlas, frame_index)?;
+                }
+            }
+        }
+
         Ok(())
     }
 
@@ -750,6 +876,9 @@ impl TitleScreen {
         }
         if self.layout.mobile_text.visible {
             self.mobile_text.draw(ctx);
+        }
+        if self.layout.enter.visible {
+            self.enter.draw(ctx);
         }
 
         if self.intro_timer < 3.5 {

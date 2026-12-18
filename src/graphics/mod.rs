@@ -1,3 +1,4 @@
+pub mod alphabet;
 pub mod animation;
 pub mod atlas;
 pub mod image;

@@ -6,7 +6,11 @@ use std::{
 
 use miniquad::RenderingBackend;
 
-use crate::graphics::{renderer::SpriteRenderer, virtual_resolution::VirtualResolution};
+use crate::graphics::{
+    alphabet::{Alphabet, AlphabetStyle},
+    renderer::SpriteRenderer,
+    virtual_resolution::VirtualResolution,
+};
 use crate::resources::{
     ResourceCatalog, ResourceEntry, ResourceType, handoff::AssetHandoff, manager::ResourceManager,
     pipeline::ResourcePipeline, query::ResourceQuery, scope::ResourceScope,
@@ -34,10 +38,12 @@ pub struct IntroScreen {
     pipeline: ResourcePipeline,
     handoff: AssetHandoff,
     scope: ResourceScope,
-    paths: [PathBuf; 3],
+    paths: [PathBuf; 6],
 
     font: SpriteRenderer,
     logo: SpriteRenderer,
+    alphabet_renderer: SpriteRenderer,
+    alphabet: Option<Alphabet>,
 
     glyphs: HashMap<u32, Glyph>,
     intro_pair: Option<(String, String)>,
@@ -54,9 +60,12 @@ impl IntroScreen {
         manager: &mut ResourceManager,
     ) -> Result<Self, String> {
         let paths = [
-            engine_root.join("Assets/FNF/preload/images/newgrounds_logo.png"),
+            engine_root.join("Assets/PsychEngine/shared/images/newgrounds_logo.png"),
             engine_root.join("Assets/FNF/fonts/vcr-bmp.png"),
             engine_root.join("Assets/FNF/fonts/vcr-bmp.fnt"),
+            engine_root.join("Assets/PsychEngine/shared/images/alphabet.png"),
+            engine_root.join("Assets/PsychEngine/shared/images/alphabet.xml"),
+            engine_root.join("Assets/PsychEngine/shared/images/alphabet.json"),
         ];
 
         let mut catalog = ResourceCatalog::new();
@@ -97,8 +106,12 @@ impl IntroScreen {
             paths,
             font: SpriteRenderer::new(ctx)?,
             logo: SpriteRenderer::new(ctx)?,
+            alphabet_renderer: SpriteRenderer::new(ctx)?,
+            alphabet: None,
             glyphs: HashMap::new(),
-            intro_pair: choose_pair(&engine_root.join("Assets/FNF/preload/data/introText.txt")),
+            intro_pair: choose_pair(
+                &engine_root.join("Assets/PsychEngine/shared/data/introText.txt"),
+            ),
             elapsed: 0.0,
             bpm: 102.0,
             state: IntroLoadState::Loading,
@@ -164,6 +177,27 @@ impl IntroScreen {
         self.logo.load_png_bytes(ctx, &logo_bytes)?;
         self.font.load_png_bytes(ctx, &font_bytes)?;
 
+        let alphabet_png = manager
+            .get(&self.paths[3])
+            .ok_or("Falta alphabet.png")?
+            .to_vec();
+        let alphabet_xml = manager
+            .get(&self.paths[4])
+            .ok_or("Falta alphabet.xml")?
+            .to_vec();
+        let alphabet_json = manager
+            .get(&self.paths[5])
+            .ok_or("Falta alphabet.json")?
+            .to_vec();
+
+        let alphabet_xml = std::str::from_utf8(&alphabet_xml)
+            .map_err(|error| format!("alphabet.xml inválido: {error}"))?;
+        let alphabet_json = std::str::from_utf8(&alphabet_json)
+            .map_err(|error| format!("alphabet.json inválido: {error}"))?;
+
+        self.alphabet_renderer.load_png_bytes(ctx, &alphabet_png)?;
+        self.alphabet = Some(Alphabet::from_data(alphabet_json, alphabet_xml)?);
+
         let font_xml = std::str::from_utf8(&font_data)
             .map_err(|error| format!("Fuente VCR inválida: {error}"))?;
 
@@ -204,39 +238,127 @@ impl IntroScreen {
         let beat = (self.elapsed * self.bpm / 60.0).floor() as u32;
 
         match beat {
-            2 => {
-                let _ = self.draw_line(ctx, "Psych Engine by", 350.0, 0.0025);
-            }
-            3 => {
-                let _ = self.draw_line(ctx, "Psych Engine by", 350.0, 0.0025);
-            }
+            2..=3 => self.draw_intro_text(ctx, "Psych Engine by", 240.0, 2),
             4 => {
-                let _ = self.draw_line(ctx, "Shadow Mario", 325.0, 0.0025);
-                let _ = self.draw_line(ctx, "Riveren", 375.0, 0.0025);
+                self.draw_intro_text(ctx, "Shadow Mario", 240.0, 4);
+                self.draw_intro_text(ctx, "Riveren", 300.0, 4);
             }
             6..=7 => {
-                let _ = self.draw_line(ctx, "Not associated with", 350.0, 0.0025);
+                self.draw_intro_text(ctx, "Not associated", 160.0, 6);
+                self.draw_intro_text(ctx, "with", 220.0, 6);
             }
             8 => {
+                self.draw_intro_text(ctx, "newgrounds", 280.0, 8);
                 self.logo.draw(ctx);
             }
-            10..=12 => {
-                if let Some((first, second)) = self.intro_pair.clone() {
-                    let _ = self.draw_line(ctx, &first, 325.0, 0.0022);
-                    let _ = self.draw_line(ctx, &second, 375.0, 0.0022);
+            10..=11 => {
+                if let Some((first, _)) = self.intro_pair.clone() {
+                    self.draw_intro_text(ctx, &first, 200.0, 10);
                 }
             }
-            14 => {
-                let _ = self.draw_line(ctx, "Friday", 350.0, 0.0030);
+            12 => {
+                if let Some((_, second)) = self.intro_pair.clone() {
+                    self.draw_intro_text(ctx, &second, 260.0, 12);
+                }
             }
-            15 => {
-                let _ = self.draw_line(ctx, "Night", 350.0, 0.0030);
-            }
-            16 => {
-                let _ = self.draw_line(ctx, "Funkin", 350.0, 0.0030);
-            }
+            14 => self.draw_intro_text(ctx, "Friday", 200.0, 14),
+            15 => self.draw_intro_text(ctx, "Night", 260.0, 15),
+            16 => self.draw_intro_text(ctx, "Funkin", 320.0, 16),
             _ => {}
         }
+    }
+
+    fn draw_intro_text(
+        &mut self,
+        ctx: &mut dyn RenderingBackend,
+        text: &str,
+        y: f32,
+        start_beat: u32,
+    ) {
+        if self.alphabet.is_some()
+            && self
+                .draw_alphabet_line(ctx, text, y, 1.3, start_beat)
+                .is_ok()
+        {
+            return;
+        }
+
+        // Fuente VCR como respaldo.
+        let _ = self.draw_line(ctx, text, y + 35.0, 0.00325);
+    }
+
+    fn draw_alphabet_line(
+        &mut self,
+        ctx: &mut dyn RenderingBackend,
+        text: &str,
+        top_y: f32,
+        scale: f32,
+        start_beat: u32,
+    ) -> Result<(), String> {
+        let alphabet = self
+            .alphabet
+            .as_ref()
+            .ok_or("El alfabeto Psych no está cargado")?;
+
+        let phrase_elapsed = (self.elapsed - start_beat as f32 * 60.0 / self.bpm).max(0.0);
+        let animation_frame = (phrase_elapsed * alphabet.fps()).floor() as usize;
+        let mut placements = Vec::new();
+
+        for (row, line) in text.split('\n').enumerate() {
+            let mut cursor_x = 0.0_f32;
+            let mut row_frames = Vec::new();
+
+            for character in line.chars() {
+                if character == ' ' || character == '_' {
+                    cursor_x += 28.0 * scale;
+                    continue;
+                }
+
+                let letter = alphabet.resolve(character, AlphabetStyle::Bold)?;
+                let frame = alphabet
+                    .frame(&letter, animation_frame)
+                    .ok_or("No se encontró el frame de una letra")?
+                    .clone();
+
+                let logical_width = frame.frame_width.unwrap_or(frame.width) as f32;
+                let logical_height = frame.frame_height.unwrap_or(frame.height) as f32;
+
+                row_frames.push((frame, letter.offset, cursor_x, logical_height));
+
+                cursor_x += (logical_width + letter.offset.x as f32) * scale;
+            }
+
+            let mut x = (1280.0 - cursor_x) * 0.5;
+
+            for (frame, offset, advance_x, logical_height) in row_frames {
+                let draw_x = x + advance_x - offset.x as f32 * scale
+                    + frame.frame_x.unwrap_or(0) as f32 * scale;
+
+                let draw_y = top_y + row as f32 * 85.0 * scale + 70.0 * scale
+                    - logical_height * scale
+                    - offset.y as f32 * scale
+                    + frame.frame_y.unwrap_or(0) as f32 * scale;
+
+                placements.push((frame.x, frame.y, frame.width, frame.height, draw_x, draw_y));
+            }
+
+            x += cursor_x;
+            let _ = x;
+        }
+
+        for (source_x, source_y, width, height, x, y) in placements {
+            let rect = VirtualResolution::FNF
+                .to_ndc_rect(x, y, width as f32 * scale, height as f32 * scale)
+                .ok_or("No se pudo calcular el rectángulo de una letra")?;
+
+            self.alphabet_renderer.set_texture_region(
+                ctx, rect[0], rect[1], rect[2], rect[3], source_x, source_y, width, height,
+            )?;
+
+            self.alphabet_renderer.draw(ctx);
+        }
+
+        Ok(())
     }
 
     fn draw_line(
@@ -275,7 +397,6 @@ impl IntroScreen {
 
             if glyph.width > 0 && glyph.height > 0 {
                 let x = cursor_x + (glyph.xoffset as f32 + glyph.width as f32 / 2.0) * scale;
-
                 let y = center_y - (glyph.yoffset as f32 + glyph.height as f32 / 2.0) * scale;
 
                 self.font.set_texture_region(

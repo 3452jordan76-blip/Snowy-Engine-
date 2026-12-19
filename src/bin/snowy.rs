@@ -5,6 +5,7 @@ use ReyliEngine::input::{InputButton, InputDevice};
 use ReyliEngine::core::{boot::prepare_active_mods, Engine};
 use ReyliEngine::mods::ModManager;
 use ReyliEngine::perf::{append_line, PerfMonitor};
+use ReyliEngine::ui::touch::{HitboxLayout, TouchKind, TouchTracker, Zone};
 use ReyliEngine::platform::{engine_data_dir, storage_permission_granted};
 use ReyliEngine::ui::diagnostic::Diagnostic;
 use ReyliEngine::ui::intro::{IntroLoadState, IntroScreen};
@@ -35,6 +36,8 @@ struct SnowyApp {
 
     perf: PerfMonitor,
     perf_log_path: Option<PathBuf>,
+
+    accept_touch: TouchTracker,
 }
 
 impl SnowyApp {
@@ -138,6 +141,12 @@ impl SnowyApp {
             perf_log_path: engine_root
                 .as_ref()
                 .map(|root| root.join("Logs").join("perf.log")),
+            accept_touch: TouchTracker::new(HitboxLayout::new(vec![Zone {
+                left: f32::NEG_INFINITY,
+                top: f32::NEG_INFINITY,
+                right: f32::INFINITY,
+                bottom: f32::INFINITY,
+            }])),
         };
 
         if let Some(intro) = app.intro.as_mut() {
@@ -419,19 +428,25 @@ impl EventHandler for SnowyApp {
         }
     }
 
-    fn touch_event(&mut self, phase: TouchPhase, _id: u64, _x: f32, _y: f32) {
-        match phase {
-            TouchPhase::Started => {
+    fn touch_event(&mut self, phase: TouchPhase, id: u64, x: f32, y: f32) {
+        let kind = match phase {
+            TouchPhase::Started => TouchKind::Started,
+            TouchPhase::Moved => TouchKind::Moved,
+            TouchPhase::Ended => TouchKind::Ended,
+            TouchPhase::Cancelled => TouchKind::Cancelled,
+        };
+
+        // Aceptar se pulsa con el primer dedo y se suelta con el ultimo.
+        for change in self.accept_touch.handle(kind, id, x, y) {
+            if change.down {
                 self.engine
                     .input
                     .press_button(InputDevice::Touch, InputButton::TouchAccept);
-            }
-            TouchPhase::Ended | TouchPhase::Cancelled => {
+            } else {
                 self.engine
                     .input
                     .release_button(InputDevice::Touch, InputButton::TouchAccept);
             }
-            TouchPhase::Moved => {}
         }
     }
 

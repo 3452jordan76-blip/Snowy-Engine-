@@ -3,6 +3,7 @@ pub mod core;
 pub mod gameplay;
 pub mod graphics;
 pub mod input;
+pub mod logging;
 pub mod mods;
 pub mod perf;
 pub mod platform;

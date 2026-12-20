@@ -27,6 +27,16 @@ impl Zone {
     pub fn contains(&self, x: f32, y: f32) -> bool {
         x >= self.left && x < self.right && y >= self.top && y < self.bottom
     }
+
+    /// Zona agrandada `amount` hacia todos los lados (área de toque mayor que el dibujo).
+    pub fn expanded(&self, amount: f32) -> Zone {
+        Zone {
+            left: self.left - amount,
+            top: self.top - amount,
+            right: self.right + amount,
+            bottom: self.bottom + amount,
+        }
+    }
 }
 
 /// Área de juego con barras negras (misma regla que el dibujo en `snowy.rs`).
@@ -82,11 +92,20 @@ impl Letterbox {
 #[derive(Debug, Clone, PartialEq)]
 pub struct HitboxLayout {
     zones: Vec<Zone>,
+    layers: Vec<i32>,
 }
 
 impl HitboxLayout {
+    /// Todas las zonas en la capa 0.
     pub fn new(zones: Vec<Zone>) -> Self {
-        Self { zones }
+        let layers = vec![0; zones.len()];
+        Self { zones, layers }
+    }
+
+    /// Zonas con capa. Gana la capa más alta; a igual capa, la definida después.
+    pub fn with_layers(zones: Vec<(Zone, i32)>) -> Self {
+        let (zones, layers): (Vec<Zone>, Vec<i32>) = zones.into_iter().unzip();
+        Self { zones, layers }
     }
 
     /// Cuatro carriles verticales iguales. Los bordes exteriores se extienden
@@ -102,7 +121,7 @@ impl HitboxLayout {
             })
             .collect();
 
-        Self { zones }
+        Self::new(zones)
     }
 
     pub fn len(&self) -> usize {
@@ -113,8 +132,22 @@ impl HitboxLayout {
         self.zones.is_empty()
     }
 
+    /// Índice de la zona más alta que contiene el punto. A igual capa gana la
+    /// definida después (la que queda "encima").
     pub fn zone_at(&self, x: f32, y: f32) -> Option<usize> {
-        self.zones.iter().position(|zone| zone.contains(x, y))
+        let mut best: Option<usize> = None;
+
+        for (index, zone) in self.zones.iter().enumerate() {
+            if !zone.contains(x, y) {
+                continue;
+            }
+            match best {
+                Some(current) if self.layers[index] < self.layers[current] => {}
+                _ => best = Some(index),
+            }
+        }
+
+        best
     }
 }
 
@@ -328,5 +361,76 @@ mod tests {
         assert!(t.handle(TouchKind::Ended, 1, 500.0, 500.0).is_empty());
         assert!(t.handle(TouchKind::Ended, 99, 0.0, 0.0).is_empty());
         assert!(!t.is_down(0));
+    }
+
+    fn solid(left: f32, top: f32, right: f32, bottom: f32) -> Zone {
+        Zone { left, top, right, bottom }
+    }
+
+    fn everywhere() -> Zone {
+        solid(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY)
+    }
+
+    /// Fondo a pantalla completa (capa 0) con un botón encima (capa 10).
+    fn fondo_con_boton() -> TouchTracker {
+        TouchTracker::new(HitboxLayout::with_layers(vec![
+            (everywhere(), 0),
+            (solid(100.0, 100.0, 200.0, 200.0), 10),
+        ]))
+    }
+
+    #[test]
+    fn el_boton_encima_consume_el_toque() {
+        let mut t = fondo_con_boton();
+        assert_eq!(t.handle(TouchKind::Started, 1, 150.0, 150.0), vec![press(1)]);
+        assert!(t.is_down(1) && !t.is_down(0));
+    }
+
+    #[test]
+    fn fuera_del_boton_el_toque_va_al_fondo() {
+        let mut t = fondo_con_boton();
+        assert_eq!(t.handle(TouchKind::Started, 1, 500.0, 500.0), vec![press(0)]);
+        assert!(t.is_down(0) && !t.is_down(1));
+    }
+
+    #[test]
+    fn la_capa_manda_aunque_el_boton_se_defina_antes() {
+        let mut t = TouchTracker::new(HitboxLayout::with_layers(vec![
+            (solid(100.0, 100.0, 200.0, 200.0), 10),
+            (everywhere(), 0),
+        ]));
+        assert_eq!(t.handle(TouchKind::Started, 1, 150.0, 150.0), vec![press(0)]);
+    }
+
+    #[test]
+    fn a_igual_capa_gana_la_zona_definida_despues() {
+        let layout = HitboxLayout::with_layers(vec![
+            (solid(0.0, 0.0, 100.0, 100.0), 5),
+            (solid(50.0, 50.0, 150.0, 150.0), 5),
+        ]);
+        assert_eq!(layout.zone_at(75.0, 75.0), Some(1));
+        assert_eq!(layout.zone_at(10.0, 10.0), Some(0));
+    }
+
+    #[test]
+    fn deslizar_no_cambia_de_capa() {
+        let mut t = fondo_con_boton();
+        // Empieza en el fondo y se desliza sobre el botón: sigue siendo del fondo.
+        t.handle(TouchKind::Started, 1, 500.0, 500.0);
+        assert!(t.handle(TouchKind::Moved, 1, 150.0, 150.0).is_empty());
+        assert!(t.is_down(0) && !t.is_down(1));
+        // Empieza en el botón y se desliza fuera: sigue siendo del botón.
+        t.handle(TouchKind::Started, 2, 150.0, 150.0);
+        assert!(t.handle(TouchKind::Moved, 2, 900.0, 900.0).is_empty());
+        assert!(t.is_down(1));
+    }
+
+    #[test]
+    fn expanded_agranda_el_area_de_toque() {
+        let base = solid(100.0, 100.0, 200.0, 200.0);
+        assert!(!base.contains(90.0, 90.0));
+        let grande = base.expanded(16.0);
+        assert!(grande.contains(90.0, 90.0));
+        assert!(!grande.contains(80.0, 150.0));
     }
 }

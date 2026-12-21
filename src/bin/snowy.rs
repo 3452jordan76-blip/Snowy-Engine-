@@ -289,6 +289,7 @@ impl EventHandler for SnowyApp {
             if !self.intro_error_reported {
                 if let IntroLoadState::Failed(error) = intro.state() {
                     eprintln!("ERROR CARGANDO INTRO: {error}");
+                    logging::error("update", &format!("ERROR CARGANDO INTRO: {error}"));
                     self.diagnostic_message = Some(format!("ERROR CARGANDO INTRO: {error}"));
                     self.intro_error_reported = true;
                 }
@@ -342,6 +343,7 @@ impl EventHandler for SnowyApp {
             if !self.title_error_reported {
                 if let TitleLoadState::Failed(error) = title.state() {
                     eprintln!("ERROR CARGANDO TITLE SCREEN: {error}");
+                    logging::error("update", &format!("ERROR CARGANDO TITLE SCREEN: {error}"));
                     self.diagnostic_message = Some(format!("ERROR CARGANDO TITLE: {error}"));
                     self.title_error_reported = true;
                 }

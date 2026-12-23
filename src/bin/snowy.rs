@@ -4,6 +4,7 @@ use ReyliEngine::input::{InputButton, InputDevice};
 
 use ReyliEngine::core::{boot::prepare_active_mods, Engine};
 use ReyliEngine::mods::ModManager;
+use ReyliEngine::logging;
 use ReyliEngine::perf::{append_line, PerfMonitor};
 use ReyliEngine::ui::touch::{HitboxLayout, TouchKind, TouchTracker, Zone};
 use ReyliEngine::platform::{engine_data_dir, storage_permission_granted};
@@ -52,6 +53,7 @@ impl SnowyApp {
         let engine_root = match engine_data_dir() {
             Ok(root) => {
                 println!("Carpeta de datos: {}", root.display());
+                attach_log(&root);
 
                 match prepare_active_mods(&root.to_string_lossy(), &mut mod_manager, &mut engine) {
                     Ok(mods) => {
@@ -182,6 +184,8 @@ impl SnowyApp {
 
         println!("Carpeta de datos: {}", root.display());
         self.perf_log_path = Some(root.join("Logs").join("perf.log"));
+        attach_log(&root);
+        logging::info("boot", "almacenamiento disponible: inicializando mods");
 
         let mut mod_manager = ModManager::new();
 
@@ -469,7 +473,17 @@ impl EventHandler for SnowyApp {
     }
 }
 
+fn attach_log(root: &std::path::Path) {
+    match logging::attach_dir(&root.join("Logs")) {
+        Ok(path) => logging::info("boot", &format!("registro en {}", path.display())),
+        Err(error) => eprintln!("No se pudo abrir el registro: {error}"),
+    }
+}
+
 fn main() {
+    logging::install_panic_hook();
+    logging::info("main", "Snowy Engine inicia");
+
     let config = conf::Conf {
         window_title: "Snowy Engine".to_string(),
         ..Default::default()
